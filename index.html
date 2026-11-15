@@ -99,9 +99,14 @@ h2 small{font-weight:400;color:var(--sub);font-size:.8rem}
 .adv{border-top:1px solid var(--line);padding-top:8px}
 .adv summary{font-size:.8rem;color:var(--sub);cursor:pointer;min-height:32px}
 .adv label{margin-top:8px}
-.citytemp{margin-top:8px;font-size:.85rem;color:var(--sub)}
-.citytemp b{font-family:var(--num);font-size:1.15rem;font-weight:600}
-.citytemp .hi{color:var(--hot)} .citytemp .lo{color:var(--cold)}
+.t .tlabel small{font-size:.68rem;margin-left:3px;font-family:var(--body)}
+.dayall{margin-top:8px;padding:6px 10px;border-radius:8px;background:var(--paper);border:1px solid var(--line);font-size:.8rem;color:var(--sub);display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.dayall:empty{display:none}
+.dayall b{font-family:var(--num);font-size:1.35rem;font-weight:600}
+.dayall .hi{color:var(--hot)} .dayall .lo{color:var(--cold)}
+.dayall .src{flex-basis:100%;font-size:.68rem}
+.tnote{margin-top:6px;font-size:.78rem;color:var(--ink);background:var(--ty-soft);border-radius:6px;padding:4px 8px}
+.day .dayall{grid-column:1/-1}
 /* 異変チェック */
 .alerts{display:grid;gap:12px}
 .al{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:grid;grid-template-columns:56px 1fr}
@@ -580,9 +585,12 @@ async function loadForecast(){
   const popBars = pops => `<div class="pops">${["0-6時","6-12時","12-18時","18-24時"].map((lab,i) => {
     const v = pops[i]; const has = v !== undefined && v !== "";
     return `<div class="pop">${lab}<b>${has ? esc(v) + "<small>%</small>" : "—"}</b><i><span style="width:${has ? +v : 0}%"></span></i></div>`;}).join("")}</div>`;
+  const has = v => v != null && v !== "";
   const tempPair = d => `<div class="temps">
-      <div class="t hi"><span class="tlabel">最高</span>${d.hi != null && d.hi !== "" ? esc(d.hi) : "—"}<small>℃</small></div>
-      <div class="t lo"><span class="tlabel">最低</span>${d.lo != null && d.lo !== "" ? esc(d.lo) : "—"}<small>℃</small></div></div>`;
+      <div class="t hi"><span class="tlabel">日中の最高<small>9〜18時</small></span>${has(d.hi) ? esc(d.hi) : "—"}<small>℃</small></div>
+      <div class="t lo"><span class="tlabel">朝の最低<small>0〜9時</small></span>${has(d.lo) ? esc(d.lo) : "—"}<small>℃</small></div></div>
+    ${has(d.hi) && has(d.lo) && +d.lo > +d.hi ? `<div class="tnote">朝より日中のほうが気温が低い予想です（前線の通過などで、昼間に気温が下がるため）。</div>` : ""}`;
+  const dayAll = d => `<div class="dayall" data-k="${d.key}">${dayAllHTML(d.key)}</div>`;
 
   const labels = ["きょう","あす","あさって"];
   const t0 = days[0];
@@ -594,11 +602,12 @@ async function loadForecast(){
         ${tempPair(t0)}
         ${popBars(t0.pops)}
         ${t0.wind ? `<div class="wind">風：${esc(t0.wind)}</div>` : ""}
-        <div class="citytemp" id="cityTemp">${CITY_TEMP}</div>
+        ${dayAll(t0)}
       </div></div>
     <div class="next">${days.slice(1).map((d,i) => `
       <div class="day"><div class="icon">${icon(d.code)}</div>
         <div><h3>${labels[i+1]} ${fmtDay(d.iso)}</h3><div class="wxs">${esc(d.text)}</div>${tempPair(d)}</div>
+        ${dayAll(d)}
         ${popBars(d.pops)}</div>`).join("")}</div>`;
   if (ov && ov.text){
     html += `<details class="overview"><summary>天気概況（${esc(ov.publishingOffice || "")} ${fmtTime(ov.reportDatetime)}）</summary>
@@ -790,12 +799,18 @@ const HEALTH_RULES = { drop3:[2,4], drop24:[6,10], dayDiff:[5,8], range:10, humi
 const LV = ["影響は少なめ","注意","警戒"];
 
 /* Open-Meteo の1時間ごとの予測（体調コーナーと1時間予報で共用） */
-let OM = null, CITY_TEMP = "";
+let OM = null, DAYALL = {};
+/* 1日（0〜24時）を通した最高・最低（1時間ごとの予測から計算） */
+function dayAllHTML(key){
+  const v = DAYALL[key]; if (!v) return "";
+  return `<span>1日を通すと（0〜24時）</span><span>最高 <b class="hi">${v.hi}</b>℃</span><span>最低 <b class="lo">${v.lo}</b>℃</span>
+    <span class="src">${esc(CONFIG.home.name)}付近・予測モデル（Open-Meteo）から計算</span>`;
+}
 function fetchOM(){
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${CONFIG.home.lat}&longitude=${CONFIG.home.lon}`
     + `&hourly=pressure_msl,temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,wind_gusts_10m,snowfall,cape`
     + `&past_days=2&forecast_days=4&timezone=Asia%2FTokyo&wind_speed_unit=ms`;
-  CITY_TEMP = "";
+  DAYALL = {};
   const key = "kanamin-om-" + CONFIG.home.lat + "," + CONFIG.home.lon;
   const once = () => fetchT(url, { cache: "no-store" }, 15000).then(r => {
     if (!r.ok) throw new Error(r.status === 429 ? "アクセスが集中しています（429）" : r.status + " Open-Meteo"); return r.json(); });
@@ -900,12 +915,12 @@ async function loadHourly(){
   ${data.stale ? `<p class="err" style="margin-top:8px">最新の取得に失敗したため、${new Date(data.stale).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"})}に取得したデータを表示しています（${esc(data.err)}）。</p>` : ""}
   <p class="hnote">横にスクロールできます。矢印は風の吹いていく向きです。紫外線はUVインデックス（3以上で対策をおすすめ）。データ：Open-Meteo（数値予報モデルによる予測。気象庁の発表とは異なる場合があります）。</p>`;
   document.getElementById("hourmeta").textContent = `${CONFIG.home.name}付近・48時間`;
-  // 選んだ市区町村付近のきょうの最高・最低（予測モデル）
-  const tk = todayKey(), tt = H.time.map((t,i) => t.slice(0,10) === tk ? H.temperature_2m[i] : null).filter(v => v != null);
-  if (tt.length){
-    CITY_TEMP = `${esc(CONFIG.home.name)}付近のきょう（予測モデル）：最高 <b class="hi">${Math.round(Math.max(...tt))}℃</b>・最低 <b class="lo">${Math.round(Math.min(...tt))}℃</b>`;
-    const el = document.getElementById("cityTemp"); if (el) el.innerHTML = CITY_TEMP;
-  }
+  // 選んだ市区町村付近の、1日（0〜24時）を通した最高・最低
+  DAYALL = {};
+  const byDay = {};
+  H.time.forEach((t,i) => { const v = H.temperature_2m[i]; if (v != null) (byDay[t.slice(0,10)] ||= []).push(v); });
+  Object.entries(byDay).forEach(([k,vs]) => { if (vs.length >= 24) DAYALL[k] = { hi: Math.round(Math.max(...vs)), lo: Math.round(Math.min(...vs)) }; });
+  document.querySelectorAll(".dayall[data-k]").forEach(el => el.innerHTML = dayAllHTML(el.dataset.k));
   $h.innerHTML = html;
 }
 
