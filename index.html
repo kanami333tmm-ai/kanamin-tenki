@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>kanamin-tenki</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="kanamin-tenki">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#f2f4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141b21" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<!--
+  kanamin-tenki  ― 気象庁の公開データなどを自動で読み込む天気予報アプリ（PC・iPhone共通）
+  iPhone版：ネット上に置いて Safari で開き、「ホーム画面に追加」するとアプリのように使えます。
+  地域は画面上の「地域」から選べます（選んだ地域はこのブラウザに記憶されます）。
+  出典：気象庁ホームページ（https://www.jma.go.jp/）
+-->
+<style>
+:root{
+  --paper:#f2f4f1; --card:#ffffff; --ink:#1f2a33; --sub:#5d6b76; --line:#c9d1d6;
+  --hot:#c4412e; --cold:#2e6aa8; --rain:#2e6aa8; --sun:#d98a1c; --cloud:#7d8b96; --snow:#6fa3c9;
+  --ty:#b0357a; --ty-soft:rgba(176,53,122,.12); --gale:#c9b81a; --sea:#e3ecf1; --land:#d9d4c3; --coast:#a9a18a; --lv0:#4f8a6b; --lv1:#e0a526; --lv1t:#a86f00; --lv2:#c4412e;
+  --radius:10px;
+  --num:"Barlow Condensed","BIZ UDPGothic",system-ui,sans-serif;
+  --body:"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --paper:#141b21; --card:#1c252d; --ink:#e4e9ec; --sub:#98a6b0; --line:#34414b;
+    --hot:#ef7a64; --cold:#77aee6; --rain:#77aee6; --sun:#f0b04d; --cloud:#9aa8b3; --snow:#9cc7e6;
+    --ty:#e27bb7; --ty-soft:rgba(226,123,183,.16); --gale:#e2d34a; --sea:#16232d; --land:#2f3a33; --coast:#56644f; --lv0:#79b995; --lv1:#e8b74a; --lv1t:#e8b74a; --lv2:#ef7a64; }
+}
+*{box-sizing:border-box}
+html{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);line-height:1.6;
+  padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.wrap{max-width:980px;margin:0 auto;padding:20px 18px 48px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 18px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+header h1{font-size:1.6rem;margin:0;letter-spacing:.04em}
+header .meta{color:var(--sub);font-size:.85rem;flex:1;min-width:200px}
+button{font:inherit;font-size:.9rem;color:var(--ink);background:var(--card);border:1.5px solid var(--ink);
+  border-radius:999px;padding:6px 16px;cursor:pointer}
+button:hover{background:var(--ink);color:var(--paper)}
+button:focus-visible,.tab:focus-visible{outline:3px solid var(--ty);outline-offset:2px}
+section{margin-top:34px}
+h2{font-size:1.1rem;margin:0 0 12px;display:flex;align-items:baseline;gap:12px}
+h2 small{font-weight:400;color:var(--sub);font-size:.8rem}
+.region{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;margin-top:14px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.region label{display:flex;flex-direction:column;font-size:.75rem;color:var(--sub);gap:3px}
+.region select{font:inherit;font-size:.95rem;color:var(--ink);background:var(--paper);border:1.5px solid var(--line);border-radius:8px;padding:6px 10px;min-width:9em}
+.region select:focus-visible{outline:3px solid var(--ty);outline-offset:1px}
+.region .note{font-size:.75rem;color:var(--sub);flex-basis:100%}
+/* 1時間ごと */
+.hscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overscroll-behavior-x:contain}
+.hrow{display:flex;width:max-content}
+.hrow .lab{position:sticky;left:0;z-index:2;width:46px;flex:none;background:var(--card);border-right:1px solid var(--line);font-size:.66rem;color:var(--sub);display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:0 2px}
+.hrow .c{width:var(--cw);flex:none;text-align:center;font-size:.8rem;padding:3px 0}
+.hrow .c.d0{border-left:1px dashed var(--sub)}
+.hrow.dates .c{font-size:.7rem;font-weight:700;text-align:left;padding-left:4px;white-space:nowrap;overflow:visible;color:var(--ink)}
+.hrow.dates .c.sun{color:var(--hot)} .hrow.dates .c.sat{color:var(--cold)}
+.hrow.time .c{font-family:var(--num);font-size:1rem;font-weight:500}
+.hrow.time .c.now{color:var(--ty);font-weight:700}
+.hrow .c.now{background:var(--ty-soft)}
+.hrow.ic .c svg{width:30px;height:30px;display:block;margin:0 auto}
+.hrow.hpop .c{font-family:var(--num);font-size:.95rem}
+.hrow.hpop .c.hi{color:var(--rain);font-weight:600}
+.hrow.mm .c{position:relative;height:34px;font-family:var(--num);font-size:.85rem;color:var(--rain);display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.hrow.mm .c i{display:block;width:60%;background:var(--rain);opacity:.55;border-radius:2px 2px 0 0}
+.hrow.hwind .c{font-size:.72rem;line-height:1.1}
+.hrow.hwind .c svg{width:16px;height:16px;display:block;margin:0 auto 1px}
+.hrow.hwind .c b{font-family:var(--num);font-size:.95rem;font-weight:500}
+.hrow.tmp svg{display:block}
+.hrow.tmp text{font-family:var(--num);font-size:13px;fill:var(--ink);font-weight:600}
+.hnote{font-size:.72rem;color:var(--sub);margin-top:6px}
+/* 紫外線 */
+.uvsum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.uvd{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center}
+.uvd .num{grid-row:span 2;font-family:var(--num);font-size:2rem;font-weight:600;width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff}
+.uvd .k{font-size:.75rem;color:var(--sub)} .uvd .lvl{font-weight:700}
+.uvd .adv{grid-column:1/-1;font-size:.8rem;margin-top:4px;color:var(--ink)}
+.uv0{background:#5e9e6e} .uv1{background:#d6a300} .uv2{background:#e07b20} .uv3{background:#cc3b2f} .uv4{background:#8c4a9e}
+.hrow.huv .c span{display:inline-block;min-width:26px;padding:1px 4px;border-radius:6px;color:#fff;font-family:var(--num);font-size:.9rem}
+.hrow.huv .c span.z{background:none;color:var(--sub)}
+@media (max-width:420px){ .uvsum{grid-template-columns:1fr} }
+/* 地域の選択 */
+.region input[type=search]{font:inherit;font-size:16px;width:100%;min-height:44px;color:var(--ink);background:var(--paper);border:1.5px solid var(--line);border-radius:8px;padding:6px 10px;-webkit-appearance:none}
+.region input:focus-visible{outline:3px solid var(--ty);outline-offset:1px}
+.geo{min-height:44px;width:100%;font-weight:700}
+.qres{display:flex;flex-wrap:wrap;gap:6px}
+.qres button{min-height:38px;font-size:.85rem;border-color:var(--line)}
+.qres button small{color:var(--sub);margin-left:4px}
+.qres .none{font-size:.8rem;color:var(--sub)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.adv{border-top:1px solid var(--line);padding-top:8px}
+.adv summary{font-size:.8rem;color:var(--sub);cursor:pointer;min-height:32px}
+.adv label{margin-top:8px}
+.citytemp{margin-top:8px;font-size:.85rem;color:var(--sub)}
+.citytemp b{font-family:var(--num);font-size:1.15rem;font-weight:600}
+.citytemp .hi{color:var(--hot)} .citytemp .lo{color:var(--cold)}
+/* 異変チェック */
+.alerts{display:grid;gap:12px}
+.al{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:grid;grid-template-columns:56px 1fr}
+.al .side{display:flex;align-items:flex-start;justify-content:center;padding-top:14px;background:var(--lv1);color:#fff}
+.al.lv2 .side{background:var(--lv2)} .al.ty .side{background:var(--ty)}
+.al .side svg{width:30px;height:30px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.al .body{padding:12px 14px}
+.al .tag{display:inline-block;font-size:.7rem;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--lv1);color:#1f2a33;margin-right:6px;vertical-align:2px}
+.al.lv2 .tag{background:var(--lv2);color:#fff} .al.ty .tag{background:var(--ty);color:#fff}
+.al h3{display:inline;font-size:1.05rem;margin:0}
+.al .when{font-size:.82rem;color:var(--sub);margin:4px 0 6px}
+.al .fact{font-size:.92rem;margin:0}
+.al .what{font-size:.82rem;color:var(--sub);margin:6px 0 0}
+.al .do{font-size:.85rem;margin:6px 0 0;padding-left:1.1em}
+.calm{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--lv0);border-radius:var(--radius);padding:14px 16px}
+.calm b{color:var(--lv0)}
+.season{margin-top:14px;font-size:.85rem;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.season ul{margin:6px 0 0;padding-left:1.2em}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.links a{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border:1.5px solid var(--ink);border-radius:999px;color:var(--ink);text-decoration:none;font-size:.85rem;background:var(--card)}
+.links a::after{content:"↗";margin-left:6px;color:var(--sub)}
+/* PC など広い画面 */
+@media (min-width:760px){
+  body .tabbar{grid-template-columns:repeat(4,minmax(0,150px));justify-content:center}
+  .top .topin,.top .region{max-width:944px;margin-left:auto;margin-right:auto}
+  .top .regin{max-width:520px}
+}
+/* 天気と体調 */
+.hl-days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.hday{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--lv0);border-radius:var(--radius);padding:12px 14px}
+.hday.lv1{border-left-color:var(--lv1)} .hday.lv2{border-left-color:var(--lv2)}
+.hday h3{margin:0;font-size:.9rem;font-weight:400;color:var(--sub)}
+.hday .lv{font-size:1.35rem;font-weight:700;margin:2px 0 6px}
+.hday.lv0 .lv{color:var(--lv0)} .hday.lv1 .lv{color:var(--lv1t)} .hday.lv2 .lv{color:var(--lv2)}
+.hday ul{margin:0;padding-left:1.1em;font-size:.85rem}
+.hday li{margin:2px 0}
+.pchart{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.pchart svg{width:100%;height:auto;display:block}
+.pchart text{font-family:var(--body);font-size:11px;fill:var(--sub)}
+.care{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;font-size:.88rem}
+.care summary{cursor:pointer;font-weight:700}
+.care ul{margin:8px 0 4px;padding-left:1.2em}
+.tynote{margin-top:12px;padding:8px 12px;border-radius:6px;background:var(--ty-soft);font-size:.88rem}
+@media (max-width:720px){ .hl-days{grid-template-columns:1fr} }
+.err{background:var(--ty-soft);border-left:4px solid var(--ty);padding:10px 14px;border-radius:6px;font-size:.9rem}
+.muted{color:var(--sub);font-size:.85rem}
+
+/* きょう */
+.hero{display:grid;grid-template-columns:auto 1fr;gap:6px 24px;align-items:center;padding:20px 0 6px}
+.hero .icon svg{width:96px;height:96px}
+.hero .when{color:var(--sub);font-size:.9rem}
+.hero .wx{font-size:1.5rem;font-weight:700;line-height:1.35;max-width:32em}
+.temps{display:flex;gap:22px;align-items:baseline;margin-top:6px}
+.t{font-family:var(--num);font-weight:600;font-size:3.2rem;line-height:1}
+.t small{font-size:1rem;font-family:var(--body);font-weight:400;margin-left:2px}
+.t.hi{color:var(--hot)} .t.lo{color:var(--cold)}
+.tlabel{display:block;font-family:var(--body);font-size:.75rem;color:var(--sub);font-weight:400}
+.pops{display:grid;grid-template-columns:repeat(4,minmax(52px,1fr));gap:4px;max-width:360px;margin-top:10px}
+.pop{text-align:center;font-size:.72rem;color:var(--sub)}
+.pop b{display:block;font-family:var(--num);font-size:1.4rem;color:var(--ink);font-weight:500}
+.pop i{display:block;height:4px;border-radius:2px;background:var(--line);margin-top:2px;overflow:hidden}
+.pop i span{display:block;height:100%;background:var(--rain)}
+.wind{color:var(--sub);font-size:.85rem;margin-top:8px}
+.next{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.day{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;display:grid;grid-template-columns:52px 1fr;gap:4px 14px}
+.day .icon svg{width:52px;height:52px}
+.day h3{margin:0;font-size:.95rem}
+.day .wxs{font-size:.9rem}
+.day .t{font-size:1.9rem}
+.day .temps{gap:14px;margin-top:2px}
+.day .pops{grid-column:1/-1;max-width:none}
+.overview{margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px}
+.overview summary{cursor:pointer;font-weight:700}
+.overview p{white-space:pre-wrap;margin:10px 0 0;font-size:.92rem;max-width:44em}
+
+/* 週間 */
+.week{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(96px,1fr);gap:0;overflow-x:auto;
+  border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.wd{text-align:center;padding:12px 6px;border-right:1px solid var(--line)}
+.wd:last-child{border-right:0}
+.wd .d{font-size:.85rem;font-weight:700}
+.wd .d.sun{color:var(--hot)} .wd .d.sat{color:var(--cold)}
+.wd .icon svg{width:40px;height:40px;margin:4px auto 0;display:block}
+.wd .w{font-size:.72rem;color:var(--sub);min-height:2.4em;line-height:1.2}
+.wd .hl{font-family:var(--num);font-size:1.25rem;font-weight:600}
+.wd .hl .hi{color:var(--hot)} .wd .hl .lo{color:var(--cold)}
+.wd .p{font-size:.78rem}
+.wd .r{font-size:.68rem;color:var(--sub)}
+
+/* 台風 */
+.ty{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--ty);border-radius:var(--radius);padding:16px 18px;margin-bottom:18px}
+.ty h3{margin:0;font-size:1.25rem;color:var(--ty)}
+.ty .now{margin:6px 0 12px;font-size:.95rem}
+.verdict{font-weight:700;padding:8px 12px;border-radius:6px;background:var(--ty-soft);margin:0 0 14px}
+.tygrid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.mapbox{max-width:620px}
+.map{width:100%;height:auto;display:block;background:var(--sea);border-radius:8px}
+.map text{font-family:var(--body);fill:var(--sub);font-size:11px}
+.map .city{fill:var(--ink)}
+.map .home{fill:var(--hot);font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.75rem;color:var(--sub);margin-top:6px}
+.legend span::before{content:"";display:inline-block;width:14px;height:10px;margin-right:4px;vertical-align:-1px;border-radius:2px}
+.lg-track::before{background:var(--ty)}
+.lg-circle::before{border:1.5px dashed var(--ink)}
+.lg-storm::before{background:var(--ty-soft);border:1.5px solid var(--ty)}
+.lg-gale::before{border:1.5px solid var(--gale)}
+.lg-hl1::before{background:var(--lv1);opacity:.45}
+.lg-hl2::before{background:var(--lv2);opacity:.45}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:.75rem;color:var(--sub);font-weight:400}
+td.n{font-family:var(--num);font-size:1.05rem;text-align:right}
+td.hit{color:var(--ty);font-weight:700}
+
+/* 天気図 */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tab{font-size:.85rem;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:5px 14px;cursor:pointer;color:var(--ink)}
+.tab[aria-pressed="true"]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.chart{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:8px;text-align:center}
+.chart img{max-width:100%;height:auto}
+footer{margin-top:40px;padding-top:12px;border-top:1px solid var(--line);font-size:.78rem;color:var(--sub)}
+footer a{color:inherit}
+
+@media (max-width:720px){
+  .next{grid-template-columns:1fr}
+  .hero{grid-template-columns:1fr}
+  .hero .icon svg{width:72px;height:72px}
+  .t{font-size:2.6rem}
+}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+/* ===== iPhone向けレイアウト ===== */
+html,body{-webkit-text-size-adjust:100%}
+body{padding:0;padding-bottom:calc(72px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
+.top{display:block;position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line);
+  padding:calc(env(safe-area-inset-top,0px) + 8px) calc(14px + env(safe-area-inset-right,0px)) 8px calc(14px + env(safe-area-inset-left,0px))}
+.topin{display:flex;align-items:center;gap:10px}
+.ttl{flex:1;min-width:0}
+.top h1{font-size:1.15rem;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .meta{font-size:.72rem;color:var(--sub);line-height:1.3;min-width:0}
+#reload{min-height:40px;padding:6px 14px;font-size:.85rem;white-space:nowrap}
+.region{display:block;margin:8px 0 0;padding:0;background:none;border:0}
+.region > summary{list-style:none;cursor:pointer;font-size:.9rem;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);display:inline-block;min-height:36px}
+.region > summary::-webkit-details-marker{display:none}
+.region > summary::after{content:"　変更";color:var(--ty);font-size:.8rem}
+.region[open] > summary::after{content:"　閉じる"}
+.regin{max-height:calc(100dvh - 190px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.region select{font-size:16px;width:100%;min-height:44px}
+.wrap{padding:6px calc(14px + env(safe-area-inset-right,0px)) 24px calc(14px + env(safe-area-inset-left,0px))}
+section{margin-top:18px}
+.page[hidden]{display:none}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);
+  background:var(--card);border-top:1px solid var(--line);padding:4px env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.tabbar button{position:relative;border:0;border-radius:0;background:none;color:var(--sub);font-size:.7rem;min-height:56px;padding:6px 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tabbar button:hover{background:none;color:var(--ink)}
+.tabbar svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tabbar button[aria-current="page"]{color:var(--ty);font-weight:700}
+.tabbar .dot{position:absolute;top:6px;left:calc(50% + 10px);width:9px;height:9px;border-radius:50%;background:var(--lv2);border:2px solid var(--card)}
+.tabbar .dot.lv1{background:var(--lv1)}
+.tab{min-height:40px}
+.hero{padding-top:10px}
+.week{-webkit-overflow-scrolling:touch}
+footer{margin:28px calc(14px + env(safe-area-inset-right,0px)) 0 calc(14px + env(safe-area-inset-left,0px))}
+/* 利用者の切り替え */
+.userbtn{display:flex;align-items:center;gap:4px;min-height:40px;padding:6px 12px;font-size:.85rem;max-width:9em;border-color:var(--line)}
+.userbtn svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
+.userbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovl{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:0 0 env(safe-area-inset-bottom,0)}
+.ovl[hidden]{display:none}
+.sheet{background:var(--card);color:var(--ink);width:100%;max-width:480px;max-height:90dvh;overflow-y:auto;border-radius:16px 16px 0 0;padding:20px 18px 24px}
+@media (min-width:760px){ .ovl{align-items:center} .sheet{border-radius:16px} }
+.sheet h2{margin:0 0 6px;font-size:1.2rem}
+.ulist{display:grid;gap:8px;margin-bottom:14px}
+.ulist button{min-height:52px;font-size:1.05rem;text-align:left;padding:8px 16px;border-radius:12px;border-color:var(--line);display:flex;justify-content:space-between;align-items:center}
+.ulist button small{font-size:.75rem;color:var(--sub)}
+.ulist button.cur{border-color:var(--ty);border-width:2px}
+.ulist button:hover small{color:inherit}
+.uadd{display:flex;gap:8px}
+.uadd input,.uedit input{flex:1;min-width:0;font:inherit;font-size:16px;min-height:44px;color:var(--ink);background:var(--paper);border:1.5px solid var(--line);border-radius:8px;padding:6px 10px}
+.uadd button{min-height:44px}
+.uask{display:flex;gap:8px;align-items:center;font-size:.9rem;margin:14px 0 6px}
+.uask input{width:20px;height:20px}
+.uedit{margin-top:8px;font-size:.88rem}
+.uedit summary{cursor:pointer;color:var(--sub);min-height:32px}
+.uedit .row{display:flex;gap:6px;margin-top:8px}
+.uedit .row button{min-height:44px;font-size:.8rem;padding:6px 10px}
+.uedit .row .del{color:var(--hot);border-color:var(--hot)}
+.uclose{width:100%;min-height:44px;margin-top:16px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="topin">
+    <div class="ttl"><h1 id="title">kanamin-tenki</h1><div class="meta" id="meta">読み込み中…</div></div>
+    <button id="userBtn" type="button" class="userbtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="userName">—</span></button>
+    <button id="reload" type="button" aria-label="最新にする">最新にする</button>
+  </div>
+  <details class="region" id="regionBox">
+    <summary><span class="muted">地域</span> <b id="regionSum">—</b></summary>
+    <div class="regin">
+      <button type="button" id="btnGeo" class="geo">現在地から設定</button>
+      <label>市区町村名で探す<input id="q" type="search" placeholder="例：八王子、堺、那覇" autocomplete="off" enterkeyhint="search"></label>
+      <div id="qres" class="qres"></div>
+      <div class="two">
+        <label>都道府県<select id="selPref"></select></label>
+        <label>市区町村<select id="selMuni"></select></label>
+      </div>
+      <details class="adv"><summary>気象庁の予報区分（自動で設定・変更も可）</summary>
+        <label>天気の地域<select id="selArea"><option>読み込み中…</option></select></label>
+        <label>気温の地点<select id="selTemp"><option>読み込み中…</option></select></label>
+      </details>
+      <div class="note" id="homeNote"></div>
+    </div>
+  </details>
+</header>
+<div class="wrap">
+  <div class="page" data-page="tenki">
+    <section id="today" aria-live="polite"><p class="muted">天気予報を読み込み中…</p></section>
+    <section>
+      <h2>1時間ごとの予報 <small id="hourmeta">48時間</small></h2>
+      <div id="hourly"><p class="muted">読み込み中…</p></div>
+    </section>
+    <section>
+      <h2>週間予報 <small id="weekmeta"></small></h2>
+      <div id="week"><p class="muted">読み込み中…</p></div>
+    </section>
+  </div>
+
+  <div class="page" data-page="taicho" hidden>
+    <section>
+      <h2>天気と体調 <small id="healthmeta">気圧の変化・寒暖差・湿度から見た目安</small></h2>
+      <div id="health"><p class="muted">読み込み中…</p></div>
+    </section>
+  </div>
+
+  <div class="page" data-page="ihen" hidden>
+    <section>
+      <h2>異変チェック <small id="alertmeta">いつもと違う気象を確認</small></h2>
+      <div id="alerts"><p class="muted">読み込み中…</p></div>
+      <div id="season"></div>
+      <div class="links" id="jmaLinks"></div>
+    </section>
+    <section>
+      <h2>台風 <small id="tymeta"></small></h2>
+      <div id="typhoon"><p class="muted">読み込み中…</p></div>
+    </section>
+  </div>
+
+  <div class="page" data-page="tenkizu" hidden>
+    <section>
+      <h2>天気図 <small id="mapmeta"></small></h2>
+      <div class="tabs" role="group" aria-label="天気図の種類">
+        <button class="tab" data-k="now" aria-pressed="true">実況</button>
+        <button class="tab" data-k="ft24" aria-pressed="false">24時間予想</button>
+        <button class="tab" data-k="ft48" aria-pressed="false">48時間予想</button>
+        <button class="tab" data-r="toggle" aria-pressed="false">アジア広域</button>
+      </div>
+      <div class="chart" id="chart"><p class="muted">読み込み中…</p></div>
+    </section>
+  </div>
+
+  <footer>
+    出典：<a href="https://www.jma.go.jp/" target="_blank" rel="noopener">気象庁ホームページ</a>（天気予報・台風情報・天気図のデータをもとに表示を加工）。
+    市区町村の位置：「国土数値情報（行政区域データ）」（国土交通省）を加工して作成。
+    気圧・気温・湿度の予測：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>（CC BY 4.0）。
+    防災の判断は必ず気象庁や自治体の発表で確認してください。
+  </footer>
+</div>
+
+<div class="ovl" id="userOvl" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="userTtl">
+    <h2 id="userTtl">どなたが使いますか？</h2>
+    <p class="muted" style="margin:0 0 10px">地域・開いていたタブは、使う人ごとに記憶されます。</p>
+    <div id="userList" class="ulist"></div>
+    <div class="uadd"><input id="newUser" type="text" maxlength="12" placeholder="新しい利用者の名前" enterkeyhint="done"><button type="button" id="addUser">追加</button></div>
+    <label class="uask"><input type="checkbox" id="askStart"> アプリを開くたびにこの画面を出す</label>
+    <details class="uedit"><summary>名前の変更・削除</summary><div id="userEdit"></div></details>
+    <button type="button" id="userClose" class="uclose">閉じる</button>
+  </div>
+</div>
+
+<nav class="tabbar" aria-label="画面の切り替え">
+  <button data-go="tenki" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="4"/><path d="M8 20h9a4 4 0 0 0 0-8 5 5 0 0 0-9.6 1.5A3.3 3.3 0 0 0 8 20z"/></svg>天気</button>
+  <button data-go="taicho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>体調<i class="dot" id="healthDot" hidden></i></button>
+  <button data-go="ihen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg>異変<i class="dot" id="alertDot" hidden></i></button>
+  <button data-go="tenkizu"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 15c3-6 7-6 12-2M8 9l2 2"/></svg>天気図</button>
+</nav>
+
+<script>
+/* ==========================================================
+   地域の一覧（気象庁の府県予報区コード・台風との距離を測る都市）
+   ========================================================== */
+const OFFICES = [
+ ["011000","宗谷地方","稚内",45.42,141.67],["012000","上川・留萌地方","旭川",43.77,142.37],["013000","網走・北見・紋別地方","網走",44.02,144.27],
+ ["014100","釧路・根室・十勝地方","釧路",42.98,144.38],["015000","胆振・日高地方","室蘭",42.32,140.97],["016000","石狩・空知・後志地方","札幌",43.06,141.35],
+ ["017000","渡島・檜山地方","函館",41.77,140.73],["020000","青森県","青森",40.82,140.74],["030000","岩手県","盛岡",39.70,141.15],
+ ["040000","宮城県","仙台",38.27,140.87],["050000","秋田県","秋田",39.72,140.10],["060000","山形県","山形",38.24,140.36],
+ ["070000","福島県","福島",37.75,140.47],["080000","茨城県","水戸",36.37,140.47],["090000","栃木県","宇都宮",36.56,139.88],
+ ["100000","群馬県","前橋",36.39,139.06],["110000","埼玉県","さいたま",35.86,139.65],["120000","千葉県","千葉",35.61,140.12],
+ ["130000","東京都","東京",35.68,139.76],["140000","神奈川県","横浜",35.44,139.64],["150000","新潟県","新潟",37.90,139.02],
+ ["160000","富山県","富山",36.70,137.21],["170000","石川県","金沢",36.56,136.66],["180000","福井県","福井",36.06,136.22],
+ ["190000","山梨県","甲府",35.66,138.57],["200000","長野県","長野",36.65,138.18],["210000","岐阜県","岐阜",35.42,136.76],
+ ["220000","静岡県","静岡",34.98,138.38],["230000","愛知県","名古屋",35.18,136.91],["240000","三重県","津",34.73,136.51],
+ ["250000","滋賀県","大津",35.00,135.87],["260000","京都府","京都",35.01,135.77],["270000","大阪府","大阪",34.69,135.50],
+ ["280000","兵庫県","神戸",34.69,135.18],["290000","奈良県","奈良",34.69,135.83],["300000","和歌山県","和歌山",34.23,135.17],
+ ["310000","鳥取県","鳥取",35.50,134.24],["320000","島根県","松江",35.47,133.05],["330000","岡山県","岡山",34.66,133.93],
+ ["340000","広島県","広島",34.40,132.46],["350000","山口県","山口",34.19,131.47],["360000","徳島県","徳島",34.07,134.56],
+ ["370000","香川県","高松",34.34,134.05],["380000","愛媛県","松山",33.84,132.77],["390000","高知県","高知",33.56,133.53],
+ ["400000","福岡県","福岡",33.59,130.40],["410000","佐賀県","佐賀",33.25,130.30],["420000","長崎県","長崎",32.75,129.88],
+ ["430000","熊本県","熊本",32.80,130.71],["440000","大分県","大分",33.24,131.61],["450000","宮崎県","宮崎",31.91,131.42],
+ ["460100","鹿児島県（奄美地方を含む）","鹿児島",31.56,130.56],["471000","沖縄本島地方","那覇",26.21,127.68],["472000","大東島地方","南大東",25.85,131.23],
+ ["473000","宮古島地方","宮古島",24.81,125.28],["474000","八重山地方","石垣",24.34,124.16]
+];
+
+/* 都道府県と市区町村（国土数値情報「行政区域データ」をもとに代表地点を算出） */
+const PREFS = ["北海道", "青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県", "茨城県", "栃木県", "群馬県", "埼玉県", "千葉県", "東京都", "神奈川県", "新潟県", "富山県", "石川県", "福井県", "山梨県", "長野県", "岐阜県", "静岡県", "愛知県", "三重県", "滋賀県", "京都府", "大阪府", "兵庫県", "奈良県", "和歌山県", "鳥取県", "島根県", "岡山県", "広島県", "山口県", "徳島県", "香川県", "愛媛県", "高知県", "福岡県", "佐賀県", "長崎県", "熊本県", "大分県", "宮崎県", "鹿児島県", "沖縄県"];
+const MUNI = "01101,札幌市中央区,札幌市,43.038,141.303|01102,札幌市北区,札幌市,43.135,141.354|01103,札幌市東区,札幌市,43.109,141.401|01104,札幌市白石区,札幌市,43.061,141.425|01105,札幌市豊平区,札幌市,42.999,141.389|01106,札幌市南区,札幌市,42.947,141.182|01107,札幌市西区,札幌市,43.064,141.243|01108,札幌市厚別区,札幌市,43.043,141.474|01109,札幌市手稲区,札幌市,43.116,141.224|01110,札幌市清田区,札幌市,42.961,141.431|01202,函館市,,41.838,140.926|01203,小樽市,,43.156,141.027|01204,旭川市,,43.758,142.37|01205,室蘭市,,42.367,140.988|01206,釧路市,,43.233,144.16|01207,帯広市,,42.757,143.031|01208,北見市,,43.851,143.715|01209,夕張市,,43.043,142.111|01210,岩見沢市,,43.181,141.797|01211,網走市,,43.986,144.21|01212,留萌市,,43.886,141.756|01213,苫小牧市,,42.682,141.58|01214,稚内市,,45.333,141.829|01215,美唄市,,43.338,141.882|01216,芦別市,,43.425,142.202|01217,江別市,,43.107,141.544|01218,赤平市,,43.568,142.063|01219,紋別市,,44.203,143.293|01220,士別市,,44.115,142.54|01221,名寄市,,44.34,142.459|01222,三笠市,,43.24,141.992|01223,根室市,,43.274,145.465|01224,千歳市,,42.8,141.509|01225,滝川市,,43.608,141.95|01226,砂川市,,43.503,141.933|01227,歌志内市,,43.493,142.039|01228,深川市,,43.793,142.099|01229,富良野市,,43.282,142.474|01230,登別市,,42.465,141.076|01231,恵庭市,,42.871,141.464|01233,伊達市,,42.693,141.09|01234,北広島市,,42.962,141.515|01235,石狩市,,43.466,141.443|01236,北斗市,,41.864,140.554|01303,当別町,,43.364,141.563|01304,新篠津村,,43.225,141.615|01331,松前町,,41.516,140.091|01332,福島町,,41.525,140.25|01333,知内町,,41.603,140.342|01334,木古内町,,41.728,140.415|01337,七飯町,,41.948,140.7|01343,鹿部町,,42.021,140.782|01345,森町,,42.07,140.562|01346,八雲町,,42.19,140.2|01347,長万部町,,42.521,140.312|01361,江差町,,41.886,140.177|01362,上ノ国町,,41.714,140.173|01363,厚沢部町,,41.922,140.343|01364,乙部町,,42.022,140.183|01367,奥尻町,,42.155,139.473|01370,今金町,,42.444,140.094|01371,せたな町,,42.383,139.902|01391,島牧村,,42.656,140.07|01392,寿都町,,42.793,140.343|01393,黒松内町,,42.667,140.363|01394,蘭越町,,42.8,140.491|01395,ニセコ町,,42.78,140.674|01396,真狩村,,42.758,140.798|01397,留寿都村,,42.718,140.9|01398,喜茂別町,,42.798,141.005|01399,京極町,,42.888,140.943|01400,倶知安町,,42.914,140.78|01401,共和町,,42.988,140.627|01402,岩内町,,42.937,140.479|01403,泊村,,43.1,140.516|01404,神恵内村,,43.194,140.433|01405,積丹町,,43.288,140.478|01406,古平町,,43.188,140.61|01407,仁木町,,43.091,140.735|01408,余市町,,43.176,140.775|01409,赤井川村,,43.055,140.907|01423,南幌町,,43.06,141.633|01424,奈井江町,,43.418,141.925|01425,上砂川町,,43.449,142.004|01427,由仁町,,42.941,141.863|01428,長沼町,,42.99,141.695|01429,栗山町,,43.027,141.871|01430,月形町,,43.369,141.673|01431,浦臼町,,43.439,141.789|01432,新十津川町,,43.59,141.728|01433,妹背牛町,,43.708,141.945|01434,秩父別町,,43.775,141.959|01436,雨竜町,,43.695,141.751|01437,北竜町,,43.764,141.791|01438,沼田町,,43.886,141.962|01452,鷹栖町,,43.889,142.337|01453,東神楽町,,43.674,142.491|01454,当麻町,,43.819,142.594|01455,比布町,,43.918,142.485|01456,愛別町,,43.943,142.635|01457,上川町,,43.751,142.928|01458,東川町,,43.673,142.686|01459,美瑛町,,43.558,142.612|01460,上富良野町,,43.454,142.527|01461,中富良野町,,43.403,142.429|01462,南富良野町,,43.167,142.561|01463,占冠村,,43.008,142.476|01464,和寒町,,44.01,142.374|01465,剣淵町,,44.104,142.342|01468,下川町,,44.314,142.717|01469,美深町,,44.54,142.396|01470,音威子府村,,44.714,142.247|01471,中川町,,44.69,142.093|01472,幌加内町,,44.231,142.154|01481,増毛町,,43.788,141.536|01482,小平町,,44.059,141.839|01483,苫前町,,44.207,141.837|01484,羽幌町,,44.334,141.895|01485,初山別村,,44.507,141.841|01486,遠別町,,44.62,141.933|01487,天塩町,,44.88,141.862|01511,猿払村,,45.225,142.113|01512,浜頓別町,,45.076,142.308|01513,中頓別町,,44.913,142.277|01514,枝幸町,,44.774,142.543|01516,豊富町,,45.146,141.792|01517,礼文町,,45.376,141.026|01518,利尻町,,45.162,141.195|01519,利尻富士町,,45.189,141.254|01520,幌延町,,45.001,141.952|01543,美幌町,,43.755,144.133|01544,津別町,,43.608,144.003|01545,斜里町,,43.977,144.921|01546,清里町,,43.733,144.6|01547,小清水町,,43.814,144.457|01549,訓子府町,,43.701,143.732|01550,置戸町,,43.632,143.456|01552,佐呂間町,,44.024,143.784|01555,遠軽町,,43.907,143.311|01559,湧別町,,44.128,143.606|01560,滝上町,,44.104,143.013|01561,興部町,,44.397,143.091|01562,西興部村,,44.321,142.924|01563,雄武町,,44.537,142.832|01564,大空町,,43.839,144.248|01571,豊浦町,,42.645,140.653|01575,壮瞥町,,42.575,140.957|01578,白老町,,42.588,141.243|01581,厚真町,,42.735,141.952|01584,洞爺湖町,,42.625,140.83|01585,安平町,,42.814,141.838|01586,むかわ町,,42.758,142.135|01601,日高町,,42.872,142.595|01602,平取町,,42.703,142.361|01604,新冠町,,42.545,142.483|01607,浦河町,,42.29,142.88|01608,様似町,,42.158,143.057|01609,えりも町,,42.072,143.222|01610,新ひだか町,,42.429,142.64|01631,音更町,,43.042,143.205|01632,士幌町,,43.165,143.261|01633,上士幌町,,43.385,143.193|01634,鹿追町,,43.215,143.035|01635,新得町,,43.317,142.864|01636,清水町,,42.968,142.883|01637,芽室町,,42.858,142.96|01638,中札内村,,42.638,143.085|01639,更別村,,42.631,143.204|01641,大樹町,,42.511,143.167|01642,広尾町,,42.328,143.21|01643,幕別町,,42.75,143.318|01644,池田町,,42.989,143.464|01645,豊頃町,,42.742,143.486|01646,本別町,,43.163,143.553|01647,足寄町,,43.375,143.587|01648,陸別町,,43.512,143.687|01649,浦幌町,,42.916,143.679|01661,釧路町,,43.016,144.535|01662,厚岸町,,43.124,144.808|01663,浜中町,,43.157,145.09|01664,標茶町,,43.293,144.561|01665,弟子屈町,,43.547,144.4|01667,鶴居村,,43.25,144.296|01668,白糠町,,43.127,143.965|01691,別海町,,43.39,145.014|01692,中標津町,,43.581,144.845|01693,標津町,,43.738,144.971|01694,羅臼町,,44.039,145.144|02201,青森市,,40.77,140.754|02202,弘前市,,40.605,140.385|02203,八戸市,,40.474,141.481|02204,黒石市,,40.617,140.704|02205,五所川原市,,40.858,140.505|02206,十和田市,,40.567,141.057|02207,三沢市,,40.746,141.381|02208,むつ市,,41.291,141.033|02209,つがる市,,40.87,140.349|02210,平川市,,40.518,140.701|02301,平内町,,40.908,140.956|02303,今別町,,41.16,140.516|02304,蓬田村,,40.995,140.597|02307,外ヶ浜町,,41.096,140.574|02321,鰺ヶ沢町,,40.652,140.187|02323,深浦町,,40.605,140.018|02343,西目屋村,,40.511,140.237|02361,藤崎町,,40.675,140.517|02362,大鰐町,,40.484,140.551|02367,田舎館村,,40.642,140.541|02381,板柳町,,40.716,140.481|02384,鶴田町,,40.757,140.421|02387,中泊町,,41.001,140.451|02401,野辺地町,,40.888,141.183|02402,七戸町,,40.732,141.078|02405,六戸町,,40.627,141.315|02406,横浜町,,41.067,141.285|02408,東北町,,40.795,141.234|02411,六ヶ所村,,40.956,141.331|02412,おいらせ町,,40.626,141.402|02423,大間町,,41.476,140.928|02424,東通村,,41.278,141.352|02425,風間浦村,,41.464,141.014|02426,佐井村,,41.353,140.855|02441,三戸町,,40.377,141.176|02442,五戸町,,40.508,141.297|02443,田子町,,40.309,141.05|02445,南部町,,40.422,141.347|02446,階上町,,40.431,141.584|02450,新郷村,,40.447,141.108|03201,盛岡市,,39.746,141.269|03202,宮古市,,39.629,141.725|03203,大船渡市,,39.107,141.75|03205,花巻市,,39.442,141.167|03206,北上市,,39.307,141.008|03207,久慈市,,40.144,141.659|03208,遠野市,,39.365,141.509|03209,一関市,,38.945,141.23|03210,陸前高田市,,39.041,141.576|03211,釜石市,,39.287,141.798|03213,二戸市,,40.238,141.196|03214,八幡平市,,40.024,140.991|03215,奥州市,,39.13,141.095|03216,滝沢市,,39.79,141.072|03301,雫石町,,39.704,140.913|03302,葛巻町,,40.007,141.439|03303,岩手町,,39.954,141.266|03321,紫波町,,39.548,141.159|03322,矢巾町,,39.612,141.124|03366,西和賀町,,39.391,140.791|03381,金ケ崎町,,39.194,141.018|03402,平泉町,,38.989,141.104|03441,住田町,,39.18,141.551|03461,大槌町,,39.426,141.814|03482,山田町,,39.484,141.907|03483,岩泉町,,39.849,141.677|03484,田野畑村,,39.925,141.873|03485,普代村,,40.003,141.867|03501,軽米町,,40.304,141.489|03503,野田村,,40.069,141.795|03506,九戸村,,40.196,141.434|03507,洋野町,,40.326,141.671|03524,一戸町,,40.143,141.279|04101,仙台市青葉区,仙台市,38.331,140.703|04102,仙台市宮城野区,仙台市,38.273,140.954|04103,仙台市若林区,仙台市,38.225,140.939|04104,仙台市太白区,仙台市,38.261,140.68|04105,仙台市泉区,仙台市,38.354,140.8|04202,石巻市,,38.487,141.366|04203,塩竈市,,38.323,141.022|04205,気仙沼市,,38.876,141.532|04206,白石市,,37.997,140.58|04207,名取市,,38.167,140.867|04208,角田市,,37.988,140.779|04209,多賀城市,,38.295,140.999|04211,岩沼市,,38.109,140.875|04212,登米市,,38.686,141.257|04213,栗原市,,38.809,140.94|04214,東松島市,,38.417,141.179|04215,大崎市,,38.68,140.847|04216,富谷市,,38.379,140.902|04301,蔵王町,,38.107,140.591|04302,七ヶ宿町,,38.018,140.406|04321,大河原町,,38.053,140.715|04322,村田町,,38.127,140.731|04323,柴田町,,38.086,140.788|04324,川崎町,,38.198,140.592|04341,丸森町,,37.873,140.755|04361,亘理町,,38.041,140.874|04362,山元町,,37.946,140.885|04401,松島町,,38.404,141.076|04404,七ヶ浜町,,38.299,141.059|04406,利府町,,38.342,140.986|04421,大和町,,38.433,140.818|04422,大郷町,,38.434,141.0|04424,大衡村,,38.48,140.872|04444,色麻町,,38.52,140.78|04445,加美町,,38.594,140.697|04501,涌谷町,,38.559,141.154|04505,美里町,,38.52,141.117|04581,女川町,,38.442,141.451|04606,南三陸町,,38.684,141.451|05201,秋田市,,39.71,140.232|05202,能代市,,40.203,140.145|05203,横手市,,39.284,140.544|05204,大館市,,40.29,140.554|05206,男鹿市,,39.938,139.836|05207,湯沢市,,39.037,140.542|05209,鹿角市,,40.21,140.83|05210,由利本荘市,,39.293,140.165|05211,潟上市,,39.873,140.049|05212,大仙市,,39.537,140.442|05213,北秋田市,,40.055,140.465|05214,にかほ市,,39.197,139.973|05215,仙北市,,39.761,140.668|05303,小坂町,,40.399,140.78|05327,上小阿仁村,,39.962,140.319|05346,藤里町,,40.359,140.251|05348,三種町,,40.071,140.106|05349,八峰町,,40.363,140.068|05361,五城目町,,39.927,140.206|05363,八郎潟町,,39.96,140.08|05366,井川町,,39.896,140.122|05368,大潟村,,40.001,140.002|05434,美郷町,,39.428,140.596|05463,羽後町,,39.184,140.35|05464,東成瀬村,,39.102,140.728|06201,山形市,,38.246,140.369|06202,米沢市,,37.847,140.117|06203,鶴岡市,,38.585,139.808|06204,酒田市,,38.924,139.986|06205,新庄市,,38.788,140.34|06206,寒河江市,,38.434,140.232|06207,上山市,,38.126,140.306|06208,村山市,,38.517,140.335|06209,長井市,,38.138,139.982|06210,天童市,,38.358,140.396|06211,東根市,,38.425,140.468|06212,尾花沢市,,38.594,140.477|06213,南陽市,,38.103,140.156|06301,山辺町,,38.28,140.215|06302,中山町,,38.331,140.259|06321,河北町,,38.43,140.301|06322,西川町,,38.425,140.023|06323,朝日町,,38.281,140.065|06324,大江町,,38.355,140.086|06341,大石田町,,38.597,140.336|06361,金山町,,38.903,140.371|06362,最上町,,38.768,140.527|06363,舟形町,,38.68,140.326|06364,真室川町,,38.956,140.243|06365,大蔵村,,38.594,140.172|06366,鮭川村,,38.826,140.197|06367,戸沢村,,38.719,140.122|06381,高畠町,,37.99,140.215|06382,川西町,,37.971,140.024|06401,小国町,,38.041,139.775|06402,白鷹町,,38.201,140.082|06403,飯豊町,,37.938,139.897|06426,三川町,,38.795,139.85|06428,庄内町,,38.705,140.001|06461,遊佐町,,39.058,139.952|07201,福島市,,37.787,140.388|07202,会津若松市,,37.45,139.968|07203,郡山市,,37.413,140.295|07204,いわき市,,37.078,140.786|07205,白河市,,37.122,140.25|07207,須賀川市,,37.293,140.318|07208,喜多方市,,37.703,139.844|07209,相馬市,,37.783,140.876|07210,二本松市,,37.584,140.495|07211,田村市,,37.424,140.671|07212,南相馬市,,37.631,140.929|07213,伊達市,,37.799,140.615|07214,本宮市,,37.505,140.419|07301,桑折町,,37.859,140.506|07303,国見町,,37.889,140.551|07308,川俣町,,37.644,140.628|07322,大玉村,,37.558,140.335|07342,鏡石町,,37.245,140.351|07344,天栄村,,37.261,140.088|07362,下郷町,,37.256,139.88|07364,檜枝岐村,,37.032,139.332|07367,只見町,,37.292,139.348|07368,南会津町,,37.137,139.606|07402,北塩原村,,37.69,140.049|07405,西会津町,,37.636,139.648|07407,磐梯町,,37.578,140.005|07408,猪苗代町,,37.595,140.156|07421,会津坂下町,,37.569,139.801|07422,湯川村,,37.567,139.883|07423,柳津町,,37.457,139.709|07444,三島町,,37.442,139.638|07445,金山町,,37.433,139.487|07446,昭和村,,37.309,139.637|07447,会津美里町,,37.409,139.813|07461,西郷村,,37.166,140.094|07464,泉崎村,,37.159,140.294|07465,中島村,,37.148,140.365|07466,矢吹町,,37.194,140.347|07481,棚倉町,,37.003,140.343|07482,矢祭町,,36.863,140.429|07483,塙町,,36.926,140.459|07484,鮫川村,,37.013,140.51|07501,石川町,,37.146,140.461|07502,玉川村,,37.217,140.449|07503,平田村,,37.211,140.557|07504,浅川町,,37.083,140.426|07505,古殿町,,37.09,140.583|07521,三春町,,37.441,140.496|07522,小野町,,37.286,140.613|07541,広野町,,37.22,140.952|07542,楢葉町,,37.282,140.949|07543,富岡町,,37.349,140.974|07544,川内村,,37.333,140.81|07545,大熊町,,37.401,140.949|07546,双葉町,,37.444,140.976|07547,浪江町,,37.517,140.864|07548,葛尾村,,37.509,140.777|07561,新地町,,37.867,140.901|07564,飯舘村,,37.678,140.749|08201,水戸市,,36.371,140.436|08202,日立市,,36.625,140.619|08203,土浦市,,36.099,140.194|08204,古河市,,36.179,139.776|08205,石岡市,,36.228,140.217|08207,結城市,,36.26,139.864|08208,龍ケ崎市,,35.921,140.186|08210,下妻市,,36.187,139.966|08211,常総市,,36.063,139.964|08212,常陸太田市,,36.648,140.505|08214,高萩市,,36.769,140.621|08215,北茨城市,,36.84,140.688|08216,笠間市,,36.357,140.27|08217,取手市,,35.913,140.08|08219,牛久市,,35.971,140.186|08220,つくば市,,36.105,140.082|08221,ひたちなか市,,36.396,140.558|08222,鹿嶋市,,35.999,140.621|08223,潮来市,,35.962,140.561|08224,守谷市,,35.948,139.975|08225,常陸大宮市,,36.614,140.34|08226,那珂市,,36.468,140.476|08227,筑西市,,36.289,139.987|08228,坂東市,,36.064,139.888|08229,稲敷市,,35.949,140.371|08230,かすみがうら市,,36.11,140.299|08231,桜川市,,36.328,140.108|08232,神栖市,,35.851,140.712|08233,行方市,,36.066,140.468|08234,鉾田市,,36.174,140.519|08235,つくばみらい市,,35.982,140.038|08236,小美玉市,,36.204,140.36|08302,茨城町,,36.281,140.434|08309,大洗町,,36.297,140.554|08310,城里町,,36.48,140.309|08341,東海村,,36.461,140.581|08364,大子町,,36.798,140.345|08442,美浦村,,36.019,140.332|08443,阿見町,,36.014,140.225|08447,河内町,,35.883,140.28|08521,八千代町,,36.177,139.894|08542,五霞町,,36.108,139.749|08546,境町,,36.11,139.81|08564,利根町,,35.866,140.168|09201,宇都宮市,,36.597,139.887|09202,足利市,,36.36,139.453|09203,栃木市,,36.373,139.69|09204,佐野市,,36.424,139.536|09205,鹿沼市,,36.576,139.641|09206,日光市,,36.819,139.581|09208,小山市,,36.309,139.803|09209,真岡市,,36.425,139.997|09210,大田原市,,36.861,140.119|09211,矢板市,,36.827,139.898|09213,那須塩原市,,36.991,139.91|09214,さくら市,,36.724,140.003|09215,那須烏山市,,36.663,140.134|09216,下野市,,36.402,139.861|09301,上三川町,,36.445,139.91|09342,益子町,,36.461,140.11|09343,茂木町,,36.522,140.19|09344,市貝町,,36.56,140.105|09345,芳賀町,,36.552,140.041|09361,壬生町,,36.458,139.805|09364,野木町,,36.229,139.736|09384,塩谷町,,36.796,139.815|09386,高根沢町,,36.63,140.016|09407,那須町,,37.043,140.092|09411,那珂川町,,36.755,140.183|10201,前橋市,,36.432,139.128|10202,高崎市,,36.377,138.9|10203,桐生市,,36.515,139.248|10204,伊勢崎市,,36.321,139.218|10205,太田市,,36.307,139.339|10206,沼田市,,36.673,139.183|10207,館林市,,36.246,139.536|10208,渋川市,,36.529,139.014|10209,藤岡市,,36.192,138.999|10210,富岡市,,36.259,138.847|10211,安中市,,36.341,138.776|10212,みどり市,,36.53,139.347|10344,榛東村,,36.442,138.958|10345,吉岡町,,36.45,138.997|10366,上野村,,36.065,138.72|10367,神流町,,36.112,138.866|10382,下仁田町,,36.227,138.723|10383,南牧村,,36.162,138.686|10384,甘楽町,,36.21,138.903|10421,中之条町,,36.654,138.722|10424,長野原町,,36.505,138.626|10425,嬬恋村,,36.517,138.494|10426,草津町,,36.618,138.576|10428,高山村,,36.622,138.941|10429,東吾妻町,,36.526,138.785|10443,片品村,,36.841,139.261|10444,川場村,,36.732,139.129|10448,昭和村,,36.613,139.101|10449,みなかみ町,,36.832,139.005|10464,玉村町,,36.302,139.127|10521,板倉町,,36.228,139.62|10522,明和町,,36.206,139.533|10523,千代田町,,36.213,139.45|10524,大泉町,,36.25,139.407|10525,邑楽町,,36.255,139.461|11101,さいたま市西区,さいたま市,35.91,139.575|11102,さいたま市北区,さいたま市,35.939,139.615|11103,さいたま市大宮区,さいたま市,35.906,139.624|11104,さいたま市見沼区,さいたま市,35.927,139.666|11105,さいたま市中央区,さいたま市,35.881,139.625|11106,さいたま市桜区,さいたま市,35.86,139.608|11107,さいたま市浦和区,さいたま市,35.873,139.653|11108,さいたま市南区,さいたま市,35.847,139.661|11109,さいたま市緑区,さいたま市,35.885,139.702|11110,さいたま市岩槻区,さいたま市,35.944,139.713|11201,川越市,,35.911,139.479|11202,熊谷市,,36.16,139.373|11203,川口市,,35.833,139.733|11206,行田市,,36.148,139.47|11207,秩父市,,35.96,138.933|11208,所沢市,,35.8,139.458|11209,飯能市,,35.888,139.219|11210,加須市,,36.136,139.62|11211,本庄市,,36.199,139.146|11212,東松山市,,36.031,139.392|11214,春日部市,,35.983,139.776|11215,狭山市,,35.859,139.421|11216,羽生市,,36.172,139.554|11217,鴻巣市,,36.079,139.504|11218,深谷市,,36.181,139.266|11219,上尾市,,35.971,139.582|11221,草加市,,35.839,139.802|11222,越谷市,,35.901,139.79|11223,蕨市,,35.824,139.687|11224,戸田市,,35.814,139.657|11225,入間市,,35.818,139.368|11227,朝霞市,,35.81,139.598|11228,志木市,,35.837,139.583|11229,和光市,,35.79,139.619|11230,新座市,,35.79,139.56|11231,桶川市,,36.003,139.55|11232,久喜市,,36.077,139.65|11233,北本市,,36.026,139.529|11234,八潮市,,35.82,139.84|11235,富士見市,,35.855,139.554|11237,三郷市,,35.832,139.872|11238,蓮田市,,36.001,139.65|11239,坂戸市,,35.963,139.401|11240,幸手市,,36.07,139.739|11241,鶴ヶ島市,,35.935,139.393|11242,日高市,,35.896,139.339|11243,吉川市,,35.894,139.862|11245,ふじみ野市,,35.865,139.513|11246,白岡市,,36.024,139.668|11301,伊奈町,,35.998,139.62|11324,三芳町,,35.833,139.516|11326,毛呂山町,,35.935,139.307|11327,越生町,,35.961,139.266|11341,滑川町,,36.07,139.357|11342,嵐山町,,36.057,139.315|11343,小川町,,36.055,139.249|11346,川島町,,35.983,139.484|11347,吉見町,,36.044,139.456|11348,鳩山町,,35.988,139.334|11349,ときがわ町,,35.999,139.242|11361,横瀬町,,35.969,139.129|11362,皆野町,,36.078,139.091|11363,長瀞町,,36.118,139.117|11365,小鹿野町,,36.021,138.929|11369,東秩父村,,36.046,139.182|11381,美里町,,36.171,139.174|11383,神川町,,36.161,139.065|11385,上里町,,36.251,139.135|11408,寄居町,,36.111,139.203|11442,宮代町,,36.023,139.717|11464,杉戸町,,36.034,139.755|11465,松伏町,,35.936,139.826|12101,千葉市中央区,千葉市,35.585,140.132|12102,千葉市花見川区,千葉市,35.676,140.091|12103,千葉市稲毛区,千葉市,35.649,140.113|12104,千葉市若葉区,千葉市,35.61,140.205|12105,千葉市緑区,千葉市,35.545,140.229|12106,千葉市美浜区,千葉市,35.633,140.062|12202,銚子市,,35.743,140.776|12203,市川市,,35.718,139.933|12204,船橋市,,35.727,140.02|12205,館山市,,34.971,139.861|12206,木更津市,,35.37,139.987|12207,松戸市,,35.796,139.929|12208,野田市,,35.985,139.862|12210,茂原市,,35.45,140.302|12211,成田市,,35.816,140.357|12212,佐倉市,,35.706,140.214|12213,東金市,,35.566,140.367|12215,旭市,,35.734,140.655|12216,習志野市,,35.68,140.033|12217,柏市,,35.86,139.995|12218,勝浦市,,35.176,140.268|12219,市原市,,35.426,140.137|12220,流山市,,35.874,139.915|12221,八千代市,,35.739,140.105|12222,我孫子市,,35.87,140.065|12223,鴨川市,,35.13,140.078|12224,鎌ケ谷市,,35.771,139.998|12225,君津市,,35.263,140.024|12226,富津市,,35.226,139.9|12227,浦安市,,35.642,139.902|12228,四街道市,,35.672,140.18|12229,袖ケ浦市,,35.418,140.017|12230,八街市,,35.642,140.296|12231,印西市,,35.798,140.18|12232,白井市,,35.801,140.06|12233,富里市,,35.72,140.341|12234,南房総市,,35.037,139.929|12235,匝瑳市,,35.7,140.554|12236,香取市,,35.854,140.54|12237,山武市,,35.624,140.421|12238,いすみ市,,35.278,140.344|12239,大網白里市,,35.513,140.343|12322,酒々井町,,35.729,140.278|12329,栄町,,35.844,140.243|12342,神崎町,,35.886,140.409|12347,多古町,,35.757,140.472|12349,東庄町,,35.814,140.673|12403,九十九里町,,35.533,140.435|12409,芝山町,,35.721,140.41|12410,横芝光町,,35.661,140.495|12421,一宮町,,35.362,140.372|12422,睦沢町,,35.353,140.302|12423,長生村,,35.407,140.358|12424,白子町,,35.45,140.379|12426,長柄町,,35.446,140.213|12427,長南町,,35.375,140.243|12441,大多喜町,,35.243,140.214|12443,御宿町,,35.196,140.341|12463,鋸南町,,35.133,139.872|13101,千代田区,,35.688,139.755|13102,中央区,,35.671,139.776|13103,港区,,35.653,139.738|13104,新宿区,,35.701,139.709|13105,文京区,,35.718,139.748|13106,台東区,,35.715,139.786|13107,墨田区,,35.712,139.816|13108,江東区,,35.666,139.816|13109,品川区,,35.612,139.726|13110,目黒区,,35.63,139.689|13111,大田区,,35.567,139.728|13112,世田谷区,,35.64,139.635|13113,渋谷区,,35.668,139.697|13114,中野区,,35.711,139.663|13115,杉並区,,35.697,139.626|13116,豊島区,,35.732,139.712|13117,北区,,35.766,139.729|13118,荒川区,,35.74,139.782|13119,板橋区,,35.773,139.676|13120,練馬区,,35.748,139.617|13121,足立区,,35.779,139.795|13122,葛飾区,,35.754,139.856|13123,江戸川区,,35.693,139.876|13201,八王子市,,35.66,139.287|13202,立川市,,35.714,139.404|13203,武蔵野市,,35.708,139.562|13204,三鷹市,,35.685,139.561|13205,青梅市,,35.804,139.242|13206,府中市,,35.67,139.484|13207,昭島市,,35.708,139.364|13208,調布市,,35.657,139.552|13209,町田市,,35.576,139.431|13210,小金井市,,35.702,139.511|13211,小平市,,35.728,139.481|13212,日野市,,35.663,139.399|13213,東村山市,,35.759,139.472|13214,国分寺市,,35.706,139.46|13215,国立市,,35.686,139.439|13218,福生市,,35.736,139.337|13219,狛江市,,35.635,139.578|13220,東大和市,,35.75,139.427|13221,清瀬市,,35.781,139.522|13222,東久留米市,,35.754,139.52|13223,武蔵村山市,,35.75,139.384|13224,多摩市,,35.63,139.44|13225,稲城市,,35.633,139.493|13227,羽村市,,35.764,139.315|13228,あきる野市,,35.732,139.225|13229,西東京市,,35.735,139.547|13303,瑞穂町,,35.775,139.349|13305,日の出町,,35.758,139.227|13307,檜原村,,35.725,139.104|13308,奥多摩町,,35.823,139.055|13361,大島町,,34.738,139.399|13362,利島村,,34.523,139.279|13363,新島村,,34.377,139.267|13364,神津島村,,34.215,139.148|13381,三宅村,,34.085,139.521|13382,御蔵島村,,33.875,139.603|13401,八丈町,,33.107,139.798|13402,青ヶ島村,,32.458,139.766|13421,小笠原村,,27.072,142.21|14101,横浜市鶴見区,横浜市,35.508,139.673|14102,横浜市神奈川区,横浜市,35.486,139.619|14103,横浜市西区,横浜市,35.456,139.618|14104,横浜市中区,横浜市,35.431,139.657|14105,横浜市南区,横浜市,35.429,139.602|14106,横浜市保土ケ谷区,横浜市,35.462,139.579|14107,横浜市磯子区,横浜市,35.393,139.615|14108,横浜市金沢区,横浜市,35.349,139.623|14109,横浜市港北区,横浜市,35.528,139.623|14110,横浜市戸塚区,横浜市,35.404,139.531|14111,横浜市港南区,横浜市,35.394,139.577|14112,横浜市旭区,横浜市,35.476,139.528|14113,横浜市緑区,横浜市,35.516,139.526|14114,横浜市瀬谷区,横浜市,35.469,139.488|14115,横浜市栄区,横浜市,35.362,139.556|14116,横浜市泉区,横浜市,35.421,139.499|14117,横浜市青葉区,横浜市,35.559,139.524|14118,横浜市都筑区,横浜市,35.54,139.578|14131,川崎市川崎区,川崎市,35.522,139.733|14132,川崎市幸区,川崎市,35.545,139.681|14133,川崎市中原区,川崎市,35.574,139.654|14134,川崎市高津区,川崎市,35.593,139.615|14135,川崎市多摩区,川崎市,35.619,139.55|14136,川崎市宮前区,川崎市,35.586,139.577|14137,川崎市麻生区,川崎市,35.601,139.501|14151,相模原市緑区,相模原市,35.57,139.196|14152,相模原市中央区,相模原市,35.563,139.366|14153,相模原市南区,相模原市,35.527,139.407|14201,横須賀市,,35.25,139.661|14203,平塚市,,35.351,139.32|14204,鎌倉市,,35.33,139.538|14205,藤沢市,,35.368,139.459|14206,小田原市,,35.263,139.144|14207,茅ヶ崎市,,35.344,139.409|14208,逗子市,,35.3,139.591|14210,三浦市,,35.168,139.642|14211,秦野市,,35.4,139.203|14212,厚木市,,35.465,139.328|14213,大和市,,35.473,139.456|14214,伊勢原市,,35.411,139.292|14215,海老名市,,35.438,139.393|14216,座間市,,35.487,139.409|14217,南足柄市,,35.31,139.071|14218,綾瀬市,,35.44,139.431|14301,葉山町,,35.271,139.601|14321,寒川町,,35.376,139.385|14341,大磯町,,35.317,139.288|14342,二宮町,,35.308,139.25|14361,中井町,,35.336,139.215|14362,大井町,,35.335,139.165|14363,松田町,,35.392,139.131|14364,山北町,,35.425,139.045|14366,開成町,,35.335,139.125|14382,箱根町,,35.233,139.031|14383,真鶴町,,35.169,139.131|14384,湯河原町,,35.166,139.079|14401,愛川町,,35.529,139.299|14402,清川村,,35.487,139.228|15101,新潟市北区,新潟市,37.924,139.199|15102,新潟市東区,新潟市,37.928,139.107|15103,新潟市中央区,新潟市,37.904,139.048|15104,新潟市江南区,新潟市,37.863,139.106|15105,新潟市秋葉区,新潟市,37.786,139.111|15106,新潟市南区,新潟市,37.769,139.023|15107,新潟市西区,新潟市,37.848,138.952|15108,新潟市西蒲区,新潟市,37.76,138.896|15202,長岡市,,37.445,138.857|15204,三条市,,37.541,139.09|15205,柏崎市,,37.328,138.6|15206,新発田市,,37.907,139.428|15208,小千谷市,,37.291,138.801|15209,加茂市,,37.622,139.111|15210,十日町市,,37.091,138.702|15211,見附市,,37.527,138.932|15212,村上市,,38.31,139.617|15213,燕市,,37.666,138.886|15216,糸魚川市,,36.966,137.894|15217,妙高市,,36.932,138.188|15218,五泉市,,37.657,139.226|15222,上越市,,37.12,138.337|15223,阿賀野市,,37.814,139.259|15224,佐渡市,,38.044,138.39|15225,魚沼市,,37.221,139.098|15226,南魚沼市,,37.056,138.937|15227,胎内市,,38.005,139.481|15307,聖籠町,,37.984,139.266|15342,弥彦村,,37.691,138.838|15361,田上町,,37.702,139.07|15385,阿賀町,,37.665,139.464|15405,出雲崎町,,37.526,138.715|15461,湯沢町,,36.856,138.801|15482,津南町,,36.971,138.642|15504,刈羽村,,37.424,138.626|15581,関川村,,38.064,139.601|15586,粟島浦村,,38.462,139.24|16201,富山市,,36.547,137.299|16202,高岡市,,36.74,136.967|16204,魚津市,,36.76,137.491|16205,氷見市,,36.865,136.943|16206,滑川市,,36.753,137.381|16207,黒部市,,36.769,137.616|16208,砺波市,,36.619,136.991|16209,小矢部市,,36.662,136.855|16210,南砺市,,36.453,136.92|16211,射水市,,36.72,137.088|16321,舟橋村,,36.701,137.306|16322,上市町,,36.661,137.477|16323,立山町,,36.604,137.678|16342,入善町,,36.912,137.512|16343,朝日町,,36.892,137.65|17201,金沢市,,36.519,136.708|17202,七尾市,,37.069,136.92|17203,小松市,,36.311,136.498|17204,輪島市,,37.336,136.887|17205,珠洲市,,37.455,137.226|17206,加賀市,,36.255,136.38|17207,羽咋市,,36.911,136.817|17209,かほく市,,36.744,136.733|17210,白山市,,36.276,136.67|17211,能美市,,36.436,136.544|17212,野々市市,,36.525,136.607|17324,川北町,,36.469,136.537|17361,津幡町,,36.692,136.768|17365,内灘町,,36.664,136.657|17384,志賀町,,37.089,136.772|17386,宝達志水町,,36.826,136.804|17407,中能登町,,36.971,136.898|17461,穴水町,,37.235,136.936|17463,能登町,,37.33,137.095|18201,福井市,,36.042,136.219|18202,敦賀市,,35.637,136.081|18204,小浜市,,35.468,135.748|18205,大野市,,35.908,136.617|18206,勝山市,,36.084,136.522|18207,鯖江市,,35.959,136.218|18208,あわら市,,36.228,136.252|18209,越前市,,35.889,136.177|18210,坂井市,,36.164,136.254|18322,永平寺町,,36.078,136.354|18382,池田町,,35.869,136.368|18404,南越前町,,35.772,136.214|18423,越前町,,35.959,136.056|18442,美浜町,,35.597,135.974|18481,高浜町,,35.493,135.515|18483,おおい町,,35.407,135.633|18501,若狭町,,35.511,135.881|19201,甲府市,,35.697,138.588|19202,富士吉田市,,35.439,138.793|19204,都留市,,35.537,138.915|19205,山梨市,,35.797,138.697|19206,大月市,,35.643,138.92|19207,韮崎市,,35.718,138.412|19208,南アルプス市,,35.65,138.355|19209,北杜市,,35.837,138.394|19210,甲斐市,,35.717,138.519|19211,笛吹市,,35.6,138.681|19212,上野原市,,35.634,139.064|19213,甲州市,,35.727,138.792|19214,中央市,,35.584,138.542|19346,市川三郷町,,35.532,138.513|19364,早川町,,35.467,138.31|19365,身延町,,35.415,138.469|19366,南部町,,35.259,138.462|19368,富士川町,,35.543,138.403|19384,昭和町,,35.629,138.534|19422,道志村,,35.506,139.013|19423,西桂町,,35.53,138.836|19424,忍野村,,35.46,138.856|19425,山中湖村,,35.423,138.878|19429,鳴沢村,,35.428,138.698|19430,富士河口湖町,,35.487,138.688|19442,小菅村,,35.748,138.943|19443,丹波山村,,35.801,138.906|20201,長野市,,36.644,138.102|20202,松本市,,36.202,137.814|20203,上田市,,36.383,138.242|20204,岡谷市,,36.079,138.048|20205,飯田市,,35.44,137.914|20206,諏訪市,,36.029,138.114|20207,須坂市,,36.61,138.349|20208,小諸市,,36.339,138.435|20209,伊那市,,35.791,138.074|20210,駒ヶ根市,,35.728,137.948|20211,中野市,,36.769,138.347|20212,大町市,,36.506,137.782|20213,飯山市,,36.913,138.384|20214,茅野市,,36.026,138.247|20215,塩尻市,,36.038,137.9|20217,佐久市,,36.216,138.445|20218,千曲市,,36.506,138.123|20219,東御市,,36.374,138.369|20220,安曇野市,,36.328,137.84|20303,小海町,,36.069,138.459|20304,川上村,,35.942,138.618|20305,南牧村,,35.984,138.458|20306,南相木村,,36.019,138.586|20307,北相木村,,36.063,138.59|20309,佐久穂町,,36.123,138.475|20321,軽井沢町,,36.357,138.589|20323,御代田町,,36.335,138.513|20324,立科町,,36.211,138.295|20349,青木村,,36.365,138.105|20350,長和町,,36.188,138.216|20361,下諏訪町,,36.111,138.113|20362,富士見町,,35.9,138.249|20363,原村,,35.964,138.257|20382,辰野町,,35.984,137.943|20383,箕輪町,,35.924,137.992|20384,飯島町,,35.675,137.879|20385,南箕輪村,,35.876,137.958|20386,中川村,,35.639,137.976|20388,宮田村,,35.774,137.881|20402,松川町,,35.605,137.909|20403,高森町,,35.574,137.859|20404,阿南町,,35.317,137.764|20407,阿智村,,35.443,137.686|20409,平谷村,,35.334,137.634|20410,根羽村,,35.256,137.604|20411,下條村,,35.391,137.775|20412,売木村,,35.268,137.696|20413,天龍村,,35.254,137.822|20414,泰阜村,,35.364,137.861|20415,喬木村,,35.481,137.927|20416,豊丘村,,35.538,137.95|20417,大鹿村,,35.558,138.074|20422,上松町,,35.764,137.682|20423,南木曽町,,35.604,137.618|20425,木祖村,,35.996,137.76|20429,王滝村,,35.814,137.475|20430,大桑村,,35.691,137.691|20432,木曽町,,35.9,137.654|20446,麻績村,,36.463,138.036|20448,生坂村,,36.433,137.944|20450,山形村,,36.162,137.863|20451,朝日村,,36.105,137.83|20452,筑北村,,36.421,138.04|20481,池田町,,36.423,137.897|20482,松川村,,36.413,137.827|20485,白馬村,,36.696,137.836|20486,小谷村,,36.826,137.916|20521,坂城町,,36.453,138.194|20541,小布施町,,36.703,138.316|20543,高山村,,36.662,138.422|20561,山ノ内町,,36.751,138.51|20562,木島平村,,36.84,138.467|20563,野沢温泉村,,36.931,138.467|20583,信濃町,,36.81,138.182|20588,小川村,,36.634,137.959|20590,飯綱町,,36.756,138.237|20602,栄村,,36.88,138.587|21201,岐阜市,,35.448,136.765|21202,大垣市,,35.281,136.463|21203,高山市,,36.132,137.286|21204,多治見市,,35.333,137.113|21205,関市,,35.622,137.024|21206,中津川市,,35.567,137.474|21207,美濃市,,35.579,136.901|21208,瑞浪市,,35.39,137.273|21209,羽島市,,35.307,136.702|21210,恵那市,,35.371,137.418|21211,美濃加茂市,,35.484,137.027|21212,土岐市,,35.324,137.207|21213,各務原市,,35.403,136.878|21214,可児市,,35.404,137.065|21215,山県市,,35.599,136.743|21216,瑞穂市,,35.396,136.67|21217,飛騨市,,36.333,137.206|21218,本巣市,,35.655,136.62|21219,郡上市,,35.833,136.946|21220,下呂市,,35.842,137.238|21221,海津市,,35.214,136.625|21302,岐南町,,35.386,136.786|21303,笠松町,,35.366,136.758|21341,養老町,,35.291,136.565|21361,垂井町,,35.386,136.516|21362,関ケ原町,,35.348,136.446|21381,神戸町,,35.415,136.609|21382,輪之内町,,35.286,136.635|21383,安八町,,35.336,136.663|21401,揖斐川町,,35.605,136.452|21403,大野町,,35.467,136.627|21404,池田町,,35.44,136.556|21421,北方町,,35.429,136.69|21501,坂祝町,,35.433,136.976|21502,富加町,,35.491,136.977|21503,川辺町,,35.51,137.081|21504,七宗町,,35.577,137.114|21505,八百津町,,35.501,137.187|21506,白川町,,35.607,137.263|21507,東白川村,,35.643,137.338|21521,御嵩町,,35.433,137.154|21604,白川村,,36.22,136.879|22101,静岡市葵区,静岡市,35.24,138.264|22102,静岡市駿河区,静岡市,34.952,138.382|22103,静岡市清水区,静岡市,35.097,138.486|22138,浜松市中央区,浜松市,34.728,137.72|22139,浜松市浜名区,浜松市,34.821,137.782|22140,浜松市天竜区,浜松市,35.06,137.885|22203,沼津市,,35.063,138.896|22205,熱海市,,35.091,139.063|22206,三島市,,35.14,138.949|22207,富士宮市,,35.303,138.609|22208,伊東市,,34.936,139.087|22209,島田市,,34.912,138.127|22210,富士市,,35.201,138.699|22211,磐田市,,34.744,137.851|22212,焼津市,,34.84,138.301|22213,掛川市,,34.78,138.019|22214,藤枝市,,34.92,138.234|22215,御殿場市,,35.299,138.879|22216,袋井市,,34.742,137.928|22219,下田市,,34.709,138.922|22220,裾野市,,35.226,138.877|22221,湖西市,,34.723,137.527|22222,伊豆市,,34.922,138.926|22223,御前崎市,,34.649,138.147|22224,菊川市,,34.738,138.101|22225,伊豆の国市,,35.038,138.972|22226,牧之原市,,34.733,138.186|22301,東伊豆町,,34.826,139.028|22302,河津町,,34.786,138.952|22304,南伊豆町,,34.664,138.832|22305,松崎町,,34.746,138.821|22306,西伊豆町,,34.823,138.817|22325,函南町,,35.114,138.995|22341,清水町,,35.098,138.899|22342,長泉町,,35.166,138.871|22344,小山町,,35.36,138.92|22424,吉田町,,34.772,138.258|22429,川根本町,,35.164,138.103|22461,森町,,34.887,137.948|23101,名古屋市千種区,名古屋市,35.17,136.962|23102,名古屋市東区,名古屋市,35.183,136.931|23103,名古屋市北区,名古屋市,35.21,136.918|23104,名古屋市西区,名古屋市,35.208,136.884|23105,名古屋市中村区,名古屋市,35.167,136.861|23106,名古屋市中区,名古屋市,35.163,136.906|23107,名古屋市昭和区,名古屋市,35.148,136.941|23108,名古屋市瑞穂区,名古屋市,35.126,136.937|23109,名古屋市熱田区,名古屋市,35.128,136.9|23110,名古屋市中川区,名古屋市,35.139,136.843|23111,名古屋市港区,名古屋市,35.098,136.851|23112,名古屋市南区,名古屋市,35.094,136.923|23113,名古屋市守山区,名古屋市,35.22,136.996|23114,名古屋市緑区,名古屋市,35.078,136.97|23115,名古屋市名東区,名古屋市,35.168,137.005|23116,名古屋市天白区,名古屋市,35.123,136.984|23201,豊橋市,,34.74,137.407|23202,岡崎市,,34.951,137.258|23203,一宮市,,35.309,136.793|23204,瀬戸市,,35.238,137.117|23205,半田市,,34.9,136.926|23206,春日井市,,35.273,137.006|23207,豊川市,,34.847,137.361|23208,津島市,,35.169,136.753|23209,碧南市,,34.879,136.992|23210,刈谷市,,35.003,137.017|23211,豊田市,,35.142,137.301|23212,安城市,,34.944,137.072|23213,西尾市,,34.834,137.07|23214,蒲郡市,,34.827,137.228|23215,犬山市,,35.362,136.981|23216,常滑市,,34.89,136.858|23217,江南市,,35.344,136.871|23219,小牧市,,35.299,136.951|23220,稲沢市,,35.24,136.763|23221,新城市,,34.96,137.543|23222,東海市,,35.027,136.9|23223,大府市,,35.018,136.955|23224,知多市,,34.971,136.865|23225,知立市,,34.999,137.05|23226,尾張旭市,,35.217,137.036|23227,高浜市,,34.933,136.996|23228,岩倉市,,35.279,136.869|23229,豊明市,,35.06,137.01|23230,日進市,,35.137,137.051|23231,田原市,,34.641,137.185|23232,愛西市,,35.168,136.691|23233,清須市,,35.213,136.848|23234,北名古屋市,,35.247,136.873|23235,弥富市,,35.081,136.761|23236,みよし市,,35.094,137.089|23237,あま市,,35.189,136.804|23238,長久手市,,35.176,137.059|23302,東郷町,,35.101,137.053|23342,豊山町,,35.25,136.916|23361,大口町,,35.332,136.912|23362,扶桑町,,35.362,136.914|23424,大治町,,35.173,136.822|23425,蟹江町,,35.131,136.786|23427,飛島村,,35.076,136.803|23441,阿久比町,,34.935,136.911|23442,東浦町,,34.969,136.955|23445,南知多町,,34.73,136.918|23446,美浜町,,34.778,136.89|23447,武豊町,,34.844,136.908|23501,幸田町,,34.862,137.166|23561,設楽町,,35.123,137.555|23562,東栄町,,35.09,137.691|23563,豊根村,,35.171,137.74|24201,津市,,34.66,136.366|24202,四日市市,,34.98,136.575|24203,伊勢市,,34.467,136.716|24204,松阪市,,34.487,136.357|24205,桑名市,,35.095,136.656|24207,鈴鹿市,,34.89,136.522|24208,名張市,,34.609,136.119|24209,尾鷲市,,34.034,136.18|24210,亀山市,,34.869,136.393|24211,鳥羽市,,34.437,136.854|24212,熊野市,,33.923,136.026|24214,いなべ市,,35.161,136.508|24215,志摩市,,34.337,136.814|24216,伊賀市,,34.75,136.185|24303,木曽岬町,,35.065,136.74|24324,東員町,,35.08,136.59|24341,菰野町,,35.04,136.483|24343,朝日町,,35.037,136.662|24344,川越町,,35.02,136.68|24441,多気町,,34.47,136.502|24442,明和町,,34.551,136.627|24443,大台町,,34.316,136.263|24461,玉城町,,34.481,136.62|24470,度会町,,34.39,136.579|24471,大紀町,,34.315,136.412|24472,南伊勢町,,34.312,136.586|24543,紀北町,,34.177,136.236|24561,御浜町,,33.84,136.009|24562,紀宝町,,33.772,135.969|25201,大津市,,35.088,135.913|25202,彦根市,,35.265,136.205|25203,長浜市,,35.501,136.225|25204,近江八幡市,,35.165,136.076|25206,草津市,,35.026,135.938|25207,守山市,,35.09,135.97|25208,栗東市,,34.999,136.014|25209,甲賀市,,34.918,136.18|25210,野洲市,,35.104,136.021|25211,湖南市,,34.999,136.088|25212,高島市,,35.372,135.986|25213,東近江市,,35.107,136.287|25214,米原市,,35.384,136.351|25383,日野町,,35.013,136.264|25384,竜王町,,35.058,136.113|25425,愛荘町,,35.169,136.247|25441,豊郷町,,35.199,136.232|25442,甲良町,,35.203,136.265|25443,多賀町,,35.211,136.344|26101,京都市北区,京都市,35.103,135.714|26102,京都市上京区,京都市,35.027,135.753|26103,京都市左京区,京都市,35.165,135.796|26104,京都市中京区,京都市,35.01,135.747|26105,京都市東山区,京都市,34.991,135.779|26106,京都市下京区,京都市,34.992,135.751|26107,京都市南区,京都市,34.968,135.735|26108,京都市右京区,京都市,35.149,135.665|26109,京都市伏見区,京都市,34.937,135.774|26110,京都市山科区,京都市,34.983,135.816|26111,京都市西京区,京都市,34.973,135.66|26201,福知山市,,35.324,135.113|26202,舞鶴市,,35.469,135.339|26203,綾部市,,35.353,135.345|26204,宇治市,,34.903,135.821|26205,宮津市,,35.566,135.241|26206,亀岡市,,35.01,135.539|26207,城陽市,,34.846,135.797|26208,向日市,,34.949,135.703|26209,長岡京市,,34.925,135.68|26210,八幡市,,34.867,135.714|26211,京田辺市,,34.807,135.758|26212,京丹後市,,35.631,135.046|26213,南丹市,,35.228,135.559|26214,木津川市,,34.751,135.849|26303,大山崎町,,34.902,135.687|26322,久御山町,,34.889,135.746|26343,井手町,,34.81,135.828|26344,宇治田原町,,34.854,135.887|26364,笠置町,,34.764,135.949|26365,和束町,,34.81,135.929|26366,精華町,,34.758,135.776|26367,南山城村,,34.766,136.003|26407,京丹波町,,35.223,135.391|26463,伊根町,,35.715,135.247|26465,与謝野町,,35.51,135.102|27102,大阪市都島区,大阪市,34.713,135.527|27103,大阪市福島区,大阪市,34.694,135.474|27104,大阪市此花区,大阪市,34.677,135.44|27106,大阪市西区,大阪市,34.678,135.484|27107,大阪市港区,大阪市,34.66,135.451|27108,大阪市大正区,大阪市,34.644,135.466|27109,大阪市天王寺区,大阪市,34.66,135.52|27111,大阪市浪速区,大阪市,34.66,135.495|27113,大阪市西淀川区,大阪市,34.704,135.442|27114,大阪市東淀川区,大阪市,34.743,135.53|27115,大阪市東成区,大阪市,34.673,135.547|27116,大阪市生野区,大阪市,34.652,135.544|27117,大阪市旭区,大阪市,34.726,135.547|27118,大阪市城東区,大阪市,34.696,135.549|27119,大阪市阿倍野区,大阪市,34.634,135.513|27120,大阪市住吉区,大阪市,34.605,135.505|27121,大阪市東住吉区,大阪市,34.619,135.532|27122,大阪市西成区,大阪市,34.639,135.49|27123,大阪市淀川区,大阪市,34.729,135.482|27124,大阪市鶴見区,大阪市,34.704,135.576|27125,大阪市住之江区,大阪市,34.614,135.465|27126,大阪市平野区,大阪市,34.616,135.56|27127,大阪市北区,大阪市,34.705,135.501|27128,大阪市中央区,大阪市,34.68,135.514|27141,堺市堺区,堺市,34.582,135.468|27142,堺市中区,堺市,34.524,135.504|27143,堺市東区,堺市,34.535,135.533|27144,堺市西区,堺市,34.549,135.45|27145,堺市南区,堺市,34.476,135.507|27146,堺市北区,堺市,34.565,135.513|27147,堺市美原区,堺市,34.536,135.563|27202,岸和田市,,34.428,135.416|27203,豊中市,,34.782,135.473|27204,池田市,,34.835,135.438|27205,吹田市,,34.785,135.519|27206,泉大津市,,34.507,135.403|27207,高槻市,,34.881,135.608|27208,貝塚市,,34.398,135.387|27209,守口市,,34.743,135.576|27210,枚方市,,34.818,135.682|27211,茨木市,,34.857,135.549|27212,八尾市,,34.62,135.616|27213,泉佐野市,,34.377,135.341|27214,富田林市,,34.489,135.594|27215,寝屋川市,,34.766,135.626|27216,河内長野市,,34.406,135.567|27217,松原市,,34.58,135.552|27218,大東市,,34.713,135.636|27219,和泉市,,34.431,135.472|27220,箕面市,,34.855,135.48|27221,柏原市,,34.579,135.647|27222,羽曳野市,,34.548,135.607|27223,門真市,,34.733,135.6|27224,摂津市,,34.776,135.569|27225,高石市,,34.523,135.439|27226,藤井寺市,,34.574,135.604|27227,東大阪市,,34.671,135.617|27228,泉南市,,34.349,135.294|27229,四條畷市,,34.732,135.668|27230,交野市,,34.772,135.687|27231,大阪狭山市,,34.497,135.549|27232,阪南市,,34.331,135.235|27301,島本町,,34.899,135.653|27321,豊能町,,34.914,135.482|27322,能勢町,,34.981,135.413|27341,忠岡町,,34.492,135.394|27361,熊取町,,34.388,135.364|27362,田尻町,,34.434,135.235|27366,岬町,,34.303,135.152|27381,太子町,,34.518,135.653|27382,河南町,,34.485,135.649|27383,千早赤阪村,,34.439,135.648|28101,神戸市東灘区,神戸市,34.733,135.27|28102,神戸市灘区,神戸市,34.733,135.228|28105,神戸市兵庫区,神戸市,34.68,135.165|28106,神戸市長田区,神戸市,34.668,135.144|28107,神戸市須磨区,神戸市,34.671,135.106|28108,神戸市垂水区,神戸市,34.65,135.059|28109,神戸市北区,神戸市,34.796,135.171|28110,神戸市中央区,神戸市,34.7,135.192|28111,神戸市西区,神戸市,34.718,135.017|28201,姫路市,,34.91,134.671|28202,尼崎市,,34.735,135.412|28203,明石市,,34.683,134.943|28204,西宮市,,34.786,135.312|28205,洲本市,,34.339,134.854|28206,芦屋市,,34.748,135.298|28207,伊丹市,,34.785,135.407|28208,相生市,,34.839,134.456|28209,豊岡市,,35.513,134.826|28210,加古川市,,34.79,134.852|28212,赤穂市,,34.789,134.372|28213,西脇市,,35.009,134.995|28214,宝塚市,,34.854,135.336|28215,三木市,,34.835,135.059|28216,高砂市,,34.774,134.786|28217,川西市,,34.878,135.412|28218,小野市,,34.859,134.951|28219,三田市,,34.952,135.218|28220,加西市,,34.923,134.854|28221,丹波篠山市,,35.074,135.232|28222,養父市,,35.353,134.686|28223,丹波市,,35.174,135.05|28224,南あわじ市,,34.275,134.765|28225,朝来市,,35.261,134.826|28226,淡路市,,34.494,134.913|28227,宍粟市,,35.153,134.545|28228,加東市,,34.928,135.023|28229,たつの市,,34.887,134.519|28301,猪名川町,,34.946,135.35|28365,多可町,,35.084,134.905|28381,稲美町,,34.752,134.923|28382,播磨町,,34.718,134.87|28442,市川町,,35.015,134.781|28443,福崎町,,34.963,134.752|28446,神河町,,35.11,134.768|28464,太子町,,34.833,134.591|28481,上郡町,,34.887,134.351|28501,佐用町,,35.02,134.371|28585,香美町,,35.523,134.59|28586,新温泉町,,35.56,134.483|29201,奈良市,,34.674,135.891|29202,大和高田市,,34.511,135.743|29203,大和郡山市,,34.634,135.775|29204,天理市,,34.595,135.864|29205,橿原市,,34.502,135.789|29206,桜井市,,34.521,135.879|29207,五條市,,34.257,135.75|29208,御所市,,34.433,135.721|29209,生駒市,,34.708,135.71|29210,香芝市,,34.548,135.69|29211,葛城市,,34.496,135.705|29212,宇陀市,,34.52,135.998|29322,山添村,,34.664,136.028|29342,平群町,,34.633,135.688|29343,三郷町,,34.604,135.685|29344,斑鳩町,,34.614,135.73|29345,安堵町,,34.601,135.755|29361,川西町,,34.587,135.773|29362,三宅町,,34.573,135.775|29363,田原本町,,34.553,135.793|29385,曽爾村,,34.518,136.123|29386,御杖村,,34.478,136.159|29401,高取町,,34.439,135.794|29402,明日香村,,34.459,135.829|29424,上牧町,,34.565,135.716|29425,王寺町,,34.584,135.696|29426,広陵町,,34.551,135.747|29427,河合町,,34.581,135.733|29441,吉野町,,34.398,135.894|29442,大淀町,,34.403,135.799|29443,下市町,,34.338,135.807|29444,黒滝村,,34.308,135.864|29446,天川村,,34.227,135.868|29447,野迫川村,,34.136,135.645|29449,十津川村,,34.01,135.764|29450,下北山村,,34.045,135.952|29451,上北山村,,34.138,136.02|29452,川上村,,34.292,136.02|29453,東吉野村,,34.406,136.028|30201,和歌山市,,34.241,135.199|30202,海南市,,34.141,135.225|30203,橋本市,,34.323,135.611|30204,有田市,,34.082,135.143|30205,御坊市,,33.881,135.176|30206,田辺市,,33.826,135.578|30207,新宮市,,33.761,135.859|30208,紀の川市,,34.254,135.394|30209,岩出市,,34.281,135.306|30304,紀美野町,,34.154,135.389|30341,かつらぎ町,,34.237,135.512|30343,九度山町,,34.268,135.609|30344,高野町,,34.214,135.609|30361,湯浅町,,34.035,135.193|30362,広川町,,33.991,135.207|30366,有田川町,,34.072,135.367|30381,美浜町,,33.895,135.114|30382,日高町,,33.933,135.123|30383,由良町,,33.976,135.123|30390,印南町,,33.856,135.278|30391,みなべ町,,33.83,135.35|30392,日高川町,,33.96,135.358|30401,白浜町,,33.636,135.473|30404,上富田町,,33.706,135.457|30406,すさみ町,,33.572,135.571|30421,那智勝浦町,,33.642,135.875|30422,太地町,,33.59,135.942|30424,古座川町,,33.611,135.736|30427,北山村,,33.961,135.952|30428,串本町,,33.518,135.759|31201,鳥取市,,35.43,134.158|31202,米子市,,35.434,133.36|31203,倉吉市,,35.39,133.745|31204,境港市,,35.518,133.231|31302,岩美町,,35.545,134.363|31325,若桜町,,35.322,134.44|31328,智頭町,,35.25,134.263|31329,八頭町,,35.381,134.321|31364,三朝町,,35.352,133.893|31370,湯梨浜町,,35.472,133.909|31371,琴浦町,,35.45,133.641|31372,北栄町,,35.476,133.77|31384,日吉津村,,35.444,133.379|31386,大山町,,35.453,133.529|31389,南部町,,35.32,133.35|31390,伯耆町,,35.334,133.442|31401,日南町,,35.157,133.261|31402,日野町,,35.21,133.415|31403,江府町,,35.293,133.521|32201,松江市,,35.468,133.068|32202,浜田市,,34.822,132.141|32203,出雲市,,35.346,132.754|32204,益田市,,34.624,131.945|32205,大田市,,35.136,132.494|32206,安来市,,35.334,133.2|32207,江津市,,34.975,132.295|32209,雲南市,,35.244,132.895|32343,奥出雲町,,35.158,133.041|32386,飯南町,,35.061,132.737|32441,川本町,,34.991,132.479|32448,美郷町,,35.03,132.599|32449,邑南町,,34.877,132.501|32501,津和野町,,34.513,131.809|32505,吉賀町,,34.394,131.892|32525,海士町,,36.084,133.098|32526,西ノ島町,,36.098,133.015|32527,知夫村,,36.016,133.03|32528,隠岐の島町,,36.251,133.279|33101,岡山市北区,岡山市,34.772,133.881|33102,岡山市中区,岡山市,34.661,133.966|33103,岡山市東区,岡山市,34.677,134.05|33104,岡山市南区,岡山市,34.584,133.906|33202,倉敷市,,34.558,133.747|33203,津山市,,35.138,134.03|33204,玉野市,,34.517,133.934|33205,笠岡市,,34.517,133.509|33207,井原市,,34.651,133.474|33208,総社市,,34.703,133.703|33209,高梁市,,34.817,133.523|33210,新見市,,35.015,133.449|33211,備前市,,34.798,134.23|33212,瀬戸内市,,34.666,134.138|33213,赤磐市,,34.835,134.013|33214,真庭市,,35.136,133.694|33215,美作市,,35.043,134.229|33216,浅口市,,34.536,133.594|33346,和気町,,34.839,134.138|33423,早島町,,34.609,133.823|33445,里庄町,,34.512,133.555|33461,矢掛町,,34.631,133.591|33586,新庄村,,35.203,133.56|33606,鏡野町,,35.206,133.909|33622,勝央町,,35.058,134.13|33623,奈義町,,35.136,134.184|33643,西粟倉村,,35.193,134.341|33663,久米南町,,34.923,133.959|33666,美咲町,,34.983,133.937|33681,吉備中央町,,34.858,133.751|34101,広島市中区,広島市,34.381,132.449|34102,広島市東区,広島市,34.429,132.514|34103,広島市南区,広島市,34.37,132.48|34104,広島市西区,広島市,34.393,132.416|34105,広島市安佐南区,広島市,34.469,132.41|34106,広島市安佐北区,広島市,34.537,132.527|34107,広島市安芸区,広島市,34.407,132.598|34108,広島市佐伯区,広島市,34.459,132.294|34202,呉市,,34.266,132.636|34203,竹原市,,34.369,132.881|34204,三原市,,34.459,133.002|34205,尾道市,,34.485,133.162|34207,福山市,,34.526,133.336|34208,府中市,,34.637,133.175|34209,三次市,,34.793,132.866|34210,庄原市,,34.945,133.067|34211,大竹市,,34.262,132.185|34212,東広島市,,34.448,132.761|34213,廿日市市,,34.406,132.178|34214,安芸高田市,,34.703,132.678|34215,江田島市,,34.219,132.449|34302,府中町,,34.398,132.517|34304,海田町,,34.366,132.552|34307,熊野町,,34.346,132.592|34309,坂町,,34.324,132.514|34368,安芸太田町,,34.603,132.256|34369,北広島町,,34.707,132.402|34431,大崎上島町,,34.238,132.892|34462,世羅町,,34.614,133.017|34545,神石高原町,,34.755,133.262|35201,下関市,,34.172,130.994|35202,宇部市,,34.044,131.275|35203,山口市,,34.234,131.576|35204,萩市,,34.428,131.516|35206,防府市,,34.072,131.57|35207,下松市,,34.041,131.891|35208,岩国市,,34.207,132.065|35210,光市,,33.983,131.977|35211,長門市,,34.346,131.143|35212,柳井市,,33.979,132.125|35213,美祢市,,34.21,131.253|35215,周南市,,34.151,131.828|35216,山陽小野田市,,34.04,131.157|35305,周防大島町,,33.914,132.277|35321,和木町,,34.196,132.211|35341,上関町,,33.824,132.078|35343,田布施町,,33.949,132.028|35344,平生町,,33.918,132.089|35502,阿武町,,34.531,131.554|36201,徳島市,,34.05,134.524|36202,鳴門市,,34.184,134.541|36203,小松島市,,33.984,134.595|36204,阿南市,,33.877,134.605|36205,吉野川市,,34.037,134.283|36206,阿波市,,34.122,134.289|36207,美馬市,,34.019,134.143|36208,三好市,,33.925,133.845|36301,勝浦町,,33.929,134.49|36302,上勝町,,33.9,134.383|36321,佐那河内村,,33.982,134.452|36341,石井町,,34.078,134.433|36342,神山町,,33.977,134.337|36368,那賀町,,33.8,134.263|36383,牟岐町,,33.689,134.414|36387,美波町,,33.753,134.511|36388,海陽町,,33.646,134.273|36401,松茂町,,34.135,134.593|36402,北島町,,34.129,134.55|36403,藍住町,,34.126,134.495|36404,板野町,,34.153,134.453|36405,上板町,,34.131,134.406|36468,つるぎ町,,33.963,134.054|36489,東みよし町,,34.036,133.918|37201,高松市,,34.267,134.054|37202,丸亀市,,34.257,133.84|37203,坂出市,,34.321,133.894|37204,善通寺市,,34.225,133.777|37205,観音寺市,,34.078,133.676|37206,さぬき市,,34.266,134.213|37207,東かがわ市,,34.212,134.333|37208,三豊市,,34.16,133.727|37322,土庄町,,34.514,134.231|37324,小豆島町,,34.491,134.294|37341,三木町,,34.233,134.138|37364,直島町,,34.459,133.985|37386,宇多津町,,34.307,133.827|37387,綾川町,,34.21,133.962|37403,琴平町,,34.196,133.818|37404,多度津町,,34.259,133.745|37406,まんのう町,,34.141,133.913|38201,松山市,,33.874,132.813|38202,今治市,,34.014,132.948|38203,宇和島市,,33.177,132.562|38204,八幡浜市,,33.473,132.432|38205,新居浜市,,33.9,133.329|38206,西条市,,33.861,133.112|38207,大洲市,,33.52,132.599|38210,伊予市,,33.681,132.689|38213,四国中央市,,33.936,133.536|38214,西予市,,33.394,132.633|38215,東温市,,33.803,132.927|38356,上島町,,34.26,133.147|38386,久万高原町,,33.636,132.985|38401,松前町,,33.792,132.726|38402,砥部町,,33.695,132.789|38422,内子町,,33.57,132.757|38442,伊方町,,33.434,132.213|38484,松野町,,33.206,132.712|38488,鬼北町,,33.3,132.749|38506,愛南町,,32.989,132.584|39201,高知市,,33.58,133.508|39202,室戸市,,33.384,134.148|39203,安芸市,,33.588,133.954|39204,南国市,,33.609,133.625|39205,土佐市,,33.477,133.388|39206,須崎市,,33.412,133.304|39208,宿毛市,,32.971,132.742|39209,土佐清水市,,32.827,132.896|39210,四万十市,,33.081,132.852|39211,香南市,,33.583,133.78|39212,香美市,,33.708,133.854|39301,東洋町,,33.518,134.241|39302,奈半利町,,33.42,134.056|39303,田野町,,33.438,134.013|39304,安田町,,33.488,134.007|39305,北川村,,33.518,134.119|39306,馬路村,,33.623,134.09|39307,芸西村,,33.548,133.828|39341,本山町,,33.792,133.582|39344,大豊町,,33.792,133.72|39363,土佐町,,33.733,133.483|39364,大川村,,33.801,133.413|39386,いの町,,33.681,133.312|39387,仁淀川町,,33.582,133.131|39401,中土佐町,,33.339,133.167|39402,佐川町,,33.497,133.274|39403,越知町,,33.543,133.222|39405,梼原町,,33.396,132.925|39410,日高村,,33.539,133.354|39411,津野町,,33.423,133.085|39412,四万十町,,33.234,133.02|39424,大月町,,32.815,132.709|39427,三原村,,32.902,132.852|39428,黒潮町,,33.084,133.06|40101,北九州市門司区,北九州市,33.907,130.971|40103,北九州市若松区,北九州市,33.911,130.745|40105,北九州市戸畑区,北九州市,33.901,130.836|40106,北九州市小倉北区,北九州市,33.877,130.878|40107,北九州市小倉南区,北九州市,33.798,130.881|40108,北九州市八幡東区,北九州市,33.85,130.809|40109,北九州市八幡西区,北九州市,33.832,130.748|40131,福岡市東区,福岡市,33.654,130.431|40132,福岡市博多区,福岡市,33.579,130.444|40133,福岡市中央区,福岡市,33.584,130.386|40134,福岡市南区,福岡市,33.542,130.41|40135,福岡市西区,福岡市,33.58,130.27|40136,福岡市城南区,福岡市,33.548,130.371|40137,福岡市早良区,福岡市,33.497,130.341|40202,大牟田市,,33.046,130.469|40203,久留米市,,33.305,130.567|40204,直方市,,33.751,130.746|40205,飯塚市,,33.614,130.661|40206,田川市,,33.633,130.8|40207,柳川市,,33.148,130.41|40210,八女市,,33.199,130.702|40211,筑後市,,33.207,130.491|40212,大川市,,33.206,130.382|40213,行橋市,,33.714,130.97|40214,豊前市,,33.569,131.078|40215,中間市,,33.821,130.706|40216,小郡市,,33.4,130.564|40217,筑紫野市,,33.486,130.544|40218,春日市,,33.524,130.457|40219,大野城市,,33.512,130.48|40220,宗像市,,33.813,130.557|40221,太宰府市,,33.52,130.525|40223,古賀市,,33.721,130.499|40224,福津市,,33.78,130.498|40225,うきは市,,33.312,130.793|40226,宮若市,,33.715,130.615|40227,嘉麻市,,33.536,130.741|40228,朝倉市,,33.417,130.742|40229,みやま市,,33.126,130.496|40230,糸島市,,33.533,130.181|40231,那珂川市,,33.464,130.422|40341,宇美町,,33.563,130.537|40342,篠栗町,,33.625,130.547|40343,志免町,,33.587,130.475|40344,須恵町,,33.592,130.519|40345,新宮町,,33.698,130.463|40348,久山町,,33.667,130.517|40349,粕屋町,,33.616,130.475|40381,芦屋町,,33.891,130.663|40382,水巻町,,33.857,130.693|40383,岡垣町,,33.855,130.604|40384,遠賀町,,33.846,130.663|40401,小竹町,,33.705,130.705|40402,鞍手町,,33.784,130.669|40421,桂川町,,33.575,130.679|40447,筑前町,,33.461,130.619|40448,東峰村,,33.437,130.848|40503,大刀洗町,,33.381,130.615|40522,大木町,,33.212,130.441|40544,広川町,,33.252,130.573|40601,香春町,,33.685,130.855|40602,添田町,,33.514,130.879|40604,糸田町,,33.655,130.773|40605,川崎町,,33.57,130.814|40608,大任町,,33.613,130.852|40609,赤村,,33.606,130.888|40610,福智町,,33.701,130.786|40621,苅田町,,33.77,130.966|40625,みやこ町,,33.63,130.936|40642,吉富町,,33.606,131.171|40646,上毛町,,33.542,131.14|40647,築上町,,33.608,131.016|41201,佐賀市,,33.325,130.265|41202,唐津市,,33.413,130.002|41203,鳥栖市,,33.378,130.492|41204,多久市,,33.276,130.105|41205,伊万里市,,33.302,129.887|41206,武雄市,,33.202,129.998|41207,鹿島市,,33.059,130.094|41208,小城市,,33.279,130.197|41209,嬉野市,,33.095,130.015|41210,神埼市,,33.348,130.351|41327,吉野ヶ里町,,33.364,130.397|41341,基山町,,33.426,130.509|41345,上峰町,,33.337,130.422|41346,みやき町,,33.325,130.445|41387,玄海町,,33.478,129.867|41401,有田町,,33.199,129.865|41423,大町町,,33.218,130.115|41424,江北町,,33.219,130.158|41425,白石町,,33.165,130.146|41441,太良町,,32.995,130.151|42201,長崎市,,32.784,129.828|42202,佐世保市,,33.211,129.718|42203,島原市,,32.794,130.329|42204,諫早市,,32.869,130.07|42205,大村市,,32.94,129.995|42207,平戸市,,33.284,129.465|42208,松浦市,,33.332,129.716|42209,対馬市,,34.519,129.37|42210,壱岐市,,33.786,129.717|42211,五島市,,32.684,128.745|42212,西海市,,32.99,129.708|42213,雲仙市,,32.786,130.227|42214,南島原市,,32.675,130.257|42307,長与町,,32.83,129.884|42308,時津町,,32.838,129.831|42321,東彼杵町,,33.034,129.957|42322,川棚町,,33.081,129.869|42323,波佐見町,,33.132,129.899|42383,小値賀町,,33.201,129.057|42391,佐々町,,33.244,129.656|42411,新上五島町,,32.963,129.084|43101,熊本市中央区,熊本市,32.799,130.722|43102,熊本市東区,熊本市,32.804,130.776|43103,熊本市西区,熊本市,32.811,130.643|43104,熊本市南区,熊本市,32.726,130.692|43105,熊本市北区,熊本市,32.89,130.7|43202,八代市,,32.491,130.75|43203,人吉市,,32.163,130.749|43204,荒尾市,,32.976,130.476|43205,水俣市,,32.17,130.462|43206,玉名市,,32.916,130.56|43208,山鹿市,,33.056,130.723|43210,菊池市,,32.991,130.855|43211,宇土市,,32.681,130.612|43212,上天草市,,32.459,130.396|43213,宇城市,,32.628,130.662|43214,阿蘇市,,32.956,131.094|43215,天草市,,32.37,130.1|43216,合志市,,32.894,130.77|43348,美里町,,32.613,130.872|43364,玉東町,,32.902,130.629|43367,南関町,,33.035,130.55|43368,長洲町,,32.927,130.468|43369,和水町,,33.042,130.614|43403,大津町,,32.896,130.905|43404,菊陽町,,32.859,130.826|43423,南小国町,,33.068,131.09|43424,小国町,,33.143,131.071|43425,産山村,,33.01,131.205|43428,高森町,,32.84,131.203|43432,西原村,,32.823,130.932|43433,南阿蘇村,,32.844,131.037|43441,御船町,,32.731,130.858|43442,嘉島町,,32.746,130.759|43443,益城町,,32.787,130.835|43444,甲佐町,,32.672,130.817|43447,山都町,,32.699,131.049|43468,氷川町,,32.574,130.677|43482,芦北町,,32.292,130.541|43484,津奈木町,,32.241,130.46|43501,錦町,,32.182,130.849|43505,多良木町,,32.246,130.959|43506,湯前町,,32.272,131.012|43507,水上村,,32.365,131.017|43510,相良村,,32.303,130.829|43511,五木村,,32.42,130.84|43512,山江村,,32.315,130.757|43513,球磨村,,32.261,130.651|43514,あさぎり町,,32.209,130.919|43531,苓北町,,32.486,130.071|44201,大分市,,33.18,131.641|44202,別府市,,33.286,131.453|44203,中津市,,33.465,131.127|44204,日田市,,33.245,130.95|44205,佐伯市,,32.885,131.773|44206,臼杵市,,33.072,131.744|44207,津久見市,,33.069,131.863|44208,竹田市,,32.998,131.327|44209,豊後高田市,,33.576,131.507|44210,杵築市,,33.447,131.537|44211,宇佐市,,33.45,131.337|44212,豊後大野市,,32.972,131.512|44213,由布市,,33.209,131.384|44214,国東市,,33.564,131.65|44322,姫島村,,33.729,131.667|44341,日出町,,33.376,131.527|44461,九重町,,33.192,131.213|44462,玖珠町,,33.304,131.161|45201,宮崎市,,31.892,131.358|45202,都城市,,31.809,131.079|45203,延岡市,,32.672,131.642|45204,日南市,,31.651,131.331|45205,小林市,,32.034,131.04|45206,日向市,,32.377,131.523|45207,串間市,,31.486,131.264|45208,西都市,,32.173,131.315|45209,えびの市,,32.046,130.839|45341,三股町,,31.731,131.178|45361,高原町,,31.923,130.998|45382,国富町,,32.039,131.287|45383,綾町,,32.032,131.209|45401,高鍋町,,32.131,131.503|45402,新富町,,32.082,131.467|45403,西米良村,,32.226,131.159|45404,木城町,,32.245,131.398|45405,川南町,,32.209,131.503|45406,都農町,,32.278,131.508|45421,門川町,,32.491,131.592|45429,諸塚村,,32.558,131.306|45430,椎葉村,,32.462,131.143|45431,美郷町,,32.44,131.371|45441,高千穂町,,32.747,131.315|45442,日之影町,,32.692,131.414|45443,五ヶ瀬町,,32.644,131.19|46201,鹿児島市,,31.577,130.506|46203,鹿屋市,,31.427,130.867|46204,枕崎市,,31.29,130.311|46206,阿久根市,,32.017,130.233|46208,出水市,,32.063,130.365|46210,指宿市,,31.23,130.583|46213,西之表市,,30.703,131.023|46214,垂水市,,31.512,130.763|46215,薩摩川内市,,31.838,130.358|46216,日置市,,31.6,130.382|46217,曽於市,,31.656,130.975|46218,霧島市,,31.806,130.782|46219,いちき串木野市,,31.732,130.289|46220,南さつま市,,31.391,130.279|46221,志布志市,,31.531,131.092|46222,奄美市,,28.317,129.457|46223,南九州市,,31.34,130.437|46224,伊佐市,,32.058,130.601|46225,姶良市,,31.781,130.596|46303,三島村,,30.831,129.934|46304,十島村,,29.849,129.871|46392,さつま町,,31.937,130.476|46404,長島町,,32.165,130.151|46452,湧水町,,31.969,130.729|46468,大崎町,,31.464,130.974|46482,東串良町,,31.383,130.987|46490,錦江町,,31.217,130.858|46491,南大隅町,,31.122,130.774|46492,肝付町,,31.265,130.991|46501,中種子町,,30.538,130.96|46502,南種子町,,30.412,130.909|46505,屋久島町,,30.339,130.522|46523,大和村,,28.33,129.357|46524,宇検村,,28.27,129.277|46525,瀬戸内町,,28.197,129.316|46527,龍郷町,,28.41,129.581|46529,喜界町,,28.323,129.972|46530,徳之島町,,27.794,128.974|46531,天城町,,27.802,128.923|46532,伊仙町,,27.704,128.942|46533,和泊町,,27.4,128.639|46534,知名町,,27.365,128.566|46535,与論町,,27.043,128.431|47201,那覇市,,26.21,127.686|47205,宜野湾市,,26.275,127.756|47207,石垣市,,24.433,124.206|47208,浦添市,,26.251,127.716|47209,名護市,,26.582,128.025|47210,糸満市,,26.118,127.687|47211,沖縄市,,26.353,127.806|47212,豊見城市,,26.175,127.682|47213,うるま市,,26.375,127.85|47214,宮古島市,,24.773,125.333|47215,南城市,,26.164,127.775|47301,国頭村,,26.761,128.255|47302,大宜味村,,26.671,128.139|47303,東村,,26.648,128.189|47306,今帰仁村,,26.677,127.963|47308,本部町,,26.659,127.912|47311,恩納村,,26.477,127.855|47313,宜野座村,,26.494,127.967|47314,金武町,,26.465,127.901|47315,伊江村,,26.722,127.79|47324,読谷村,,26.4,127.746|47325,嘉手納町,,26.365,127.766|47326,北谷町,,26.321,127.765|47327,北中城村,,26.303,127.797|47328,中城村,,26.264,127.788|47329,西原町,,26.23,127.759|47348,与那原町,,26.202,127.758|47350,南風原町,,26.194,127.729|47353,渡嘉敷村,,26.191,127.357|47354,座間味村,,26.235,127.308|47355,粟国村,,26.588,127.23|47356,渡名喜村,,26.364,127.146|47357,南大東村,,25.843,131.243|47358,北大東村,,25.944,131.307|47359,伊平屋村,,27.051,127.975|47360,伊是名村,,26.934,127.937|47361,久米島町,,26.35,126.773|47362,八重瀬町,,26.138,127.726|47375,多良間村,,24.658,124.699|47381,竹富町,,24.336,123.815|47382,与那国町,,24.456,122.989".split("|").map(s => { const [code,name,jma,lat,lon] = s.split(",");
+  return { code, pref: +code.slice(0,2), name, jma: jma || name, lat: +lat, lon: +lon }; });
+const OFFICE_ALIAS = { "014030":"014100", "460040":"460100" }; // 十勝→釧路、奄美→鹿児島のデータに含まれる
+
+/* ---------- 利用者（この端末の中で、使う人ごとに設定を分ける） ---------- */
+const PROF_KEY = "kanamin-profiles";
+const PROF = (() => {
+  let p = null; try { p = JSON.parse(localStorage.getItem(PROF_KEY) || "null"); } catch(e){}
+  if (!p || !Array.isArray(p.list) || !p.list.length) p = { list:[{ id:"p1", name:"わたし" }], cur:"p1", ask:true };
+  if (!p.list.some(x => x.id === p.cur)) p.cur = p.list[0].id;
+  return p;
+})();
+function saveProf(){ try { localStorage.setItem(PROF_KEY, JSON.stringify(PROF)); } catch(e){} }
+// 1人目は以前からの設定をそのまま使い、2人目以降は名前の後ろに利用者の印をつけて保存する
+const K = name => PROF.cur === "p1" ? name : `${name}@${PROF.cur}`;
+
+/* 現在の設定（最初は名古屋市中区。選んだ地域はブラウザに記憶） */
+const CONFIG = { officeCode:"230000", areaCode:"230010", areaName:"西部", tempPoint:null, tempAuto:true,
+  loc:null, home:{name:"名古屋市中区",lat:35.163,lon:136.906}, refreshMinutes:30 };
+const STORE_KEY = K("kanamin-region");
+function setHomeFromLoc(){ const l = CONFIG.loc; CONFIG.home = { name: l.name, lat: l.lat, lon: l.lon }; }
+function saveRegion(){ try { const l = CONFIG.loc;
+  localStorage.setItem(STORE_KEY, JSON.stringify({ c:l.code, la:l.lat, lo:l.lon, g:!!l.geo, o:CONFIG.officeCode, ac:CONFIG.areaCode, a:CONFIG.areaName, t:CONFIG.tempPoint, ta:CONFIG.tempAuto })); } catch(e){} }
+function nearestMuni(lat, lon, pref){
+  let best = null;
+  MUNI.forEach(m => { if (pref && m.pref !== pref) return; const d = distKm([lat,lon],[m.lat,m.lon]); if (!best || d < best.d) best = { m, d }; });
+  return best && best.m;
+}
+(function restore(){
+  let s = null; try { s = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch(e){}
+  if (s && s.c){
+    const m = MUNI.find(x => x.code === s.c);
+    if (m){ CONFIG.loc = { ...m, lat: s.g ? s.la : m.lat, lon: s.g ? s.lo : m.lon, geo: !!s.g };
+      CONFIG.officeCode = s.o || CONFIG.officeCode; CONFIG.areaCode = s.ac || null; CONFIG.areaName = s.a || null;
+      CONFIG.tempPoint = s.t || null; CONFIG.tempAuto = s.ta !== false; }
+  } else {
+    // 以前の版の設定（都道府県単位）を引き継ぐ
+    let o = null; try { if (PROF.cur === "p1") o = JSON.parse(localStorage.getItem("sora-taifu-region") || "null"); } catch(e){}
+    const off = o && OFFICES.find(x => x[0] === o.o);
+    if (off){ CONFIG.loc = { ...nearestMuni(off[3], off[4], +off[0].slice(0,2)) };
+      CONFIG.officeCode = off[0]; CONFIG.areaCode = null; CONFIG.areaName = o.a || null; CONFIG.tempPoint = o.t || null; CONFIG.tempAuto = !o.t; }
+  }
+  if (!CONFIG.loc) CONFIG.loc = { ...MUNI.find(x => x.code === "23106") };
+  setHomeFromLoc();
+})();
+
+const BASE = "https://www.jma.go.jp/bosai/";
+const TELOPS = {"100":"晴","101":"晴時々曇","102":"晴一時雨","103":"晴時々雨","104":"晴一時雪","105":"晴時々雪","106":"晴一時雨か雪","107":"晴時々雨か雪","108":"晴一時雨か雷雨","110":"晴後時々曇","111":"晴後曇","112":"晴後一時雨","113":"晴後時々雨","114":"晴後雨","115":"晴後一時雪","116":"晴後時々雪","117":"晴後雪","118":"晴後雨か雪","119":"晴後雨か雷雨","120":"晴朝夕一時雨","121":"晴朝の内一時雨","122":"晴夕方一時雨","123":"晴山沿い雷雨","124":"晴山沿い雪","125":"晴午後は雷雨","126":"晴昼頃から雨","127":"晴夕方から雨","128":"晴夜は雨","130":"朝の内霧後晴","131":"晴明け方霧","132":"晴朝夕曇","140":"晴時々雨で雷を伴う","160":"晴一時雪か雨","170":"晴時々雪か雨","181":"晴後雪か雨","200":"曇","201":"曇時々晴","202":"曇一時雨","203":"曇時々雨","204":"曇一時雪","205":"曇時々雪","206":"曇一時雨か雪","207":"曇時々雨か雪","208":"曇一時雨か雷雨","209":"霧","210":"曇後時々晴","211":"曇後晴","212":"曇後一時雨","213":"曇後時々雨","214":"曇後雨","215":"曇後一時雪","216":"曇後時々雪","217":"曇後雪","218":"曇後雨か雪","219":"曇後雨か雷雨","220":"曇朝夕一時雨","221":"曇朝の内一時雨","222":"曇夕方一時雨","223":"曇日中時々晴","224":"曇昼頃から雨","225":"曇夕方から雨","226":"曇夜は雨","228":"曇昼頃から雪","229":"曇夕方から雪","230":"曇夜は雪","231":"曇海上海岸は霧か霧雨","240":"曇時々雨で雷を伴う","250":"曇時々雪で雷を伴う","260":"曇一時雪か雨","270":"曇時々雪か雨","281":"曇後雪か雨","300":"雨","301":"雨時々晴","302":"雨時々止む","303":"雨時々雪","304":"雨か雪","306":"大雨","308":"雨で暴風を伴う","309":"雨一時雪","311":"雨後晴","313":"雨後曇","314":"雨後時々雪","315":"雨後雪","316":"雨か雪後晴","317":"雨か雪後曇","320":"朝の内雨後晴","321":"朝の内雨後曇","322":"雨朝晩一時雪","323":"雨昼頃から晴","324":"雨夕方から晴","325":"雨夜は晴","326":"雨夕方から雪","327":"雨夜は雪","328":"雨一時強く降る","329":"雨一時みぞれ","340":"雪か雨","350":"雨で雷を伴う","361":"雪か雨後晴","371":"雪か雨後曇","400":"雪","401":"雪時々晴","402":"雪時々止む","403":"雪時々雨","405":"大雪","406":"風雪強い","407":"暴風雪","409":"雪一時雨","411":"雪後晴","413":"雪後曇","414":"雪後雨","420":"朝の内雪後晴","421":"朝の内雪後曇","422":"雪昼頃から雨","423":"雪夕方から雨","425":"雪一時強く降る","426":"雪後みぞれ","427":"雪一時みぞれ","450":"雪で雷を伴う"};
+const LAND = [[12737,79,12734,76,12731,77,12729,84,12732,86,12735,85,12737,79],[12773,85,12788,83,12797,104,12816,116,12816,132,12822,140,12854,156,12871,153,12870,111,12830,88,12826,73,12861,55,12869,36,12890,22,12845,39,12798,47,12789,30,12798,-25,12825,-73,12843,-89,12828,-87,12824,-79,12805,-71,12789,-42,12769,-24,12771,29,12755,49,12754,61,12761,85,12743,114,12763,184,12790,214,12804,220,12789,183,12801,170,12801,133,12789,116,12765,101,12763,94,12773,85],[11731,844,11722,837,11723,846,11735,871,11788,924,11812,935,11902,1035,11922,1048,11931,1069,11926,1085,11931,1097,11950,1135,11955,1131,11953,1095,11969,1050,11937,1033,11919,1006,11878,992,11877,977,11844,926,11813,910,11799,888,11731,844],[12250,1161,12261,1156,12284,1160,12293,1153,12290,1144,12316,1154,12312,1129,12302,1112,12280,1099,12277,1082,12252,1069,12220,1062,12195,1044,12196,1087,12205,1110,12210,1164,12207,1172,12189,1179,12192,1185,12203,1190,12250,1161],[12313,906,12299,906,12287,932,12256,948,12241,969,12240,982,12247,996,12271,999,12286,1009,12282,1050,12296,1070,12298,1089,12326,1099,12351,1092,12357,1078,12316,986,12315,961,12332,927,12313,906],[12457,1134,12465,1131,12482,1140,12493,1137,12503,1121,12501,1079,12516,1064,12527,1031,12515,1027,12514,1019,12499,1037,12503,1003,12478,1017,12474,1044,12480,1073,12474,1088,12466,1096,12444,1092,12431,1149,12438,1152,12457,1134],[12524,1253,12532,1232,12554,1219,12546,1195,12549,1159,12561,1132,12557,1124,12570,1116,12574,1105,12563,1113,12523,1115,12494,1148,12492,1156,12500,1177,12488,1178,12468,1202,12444,1215,12433,1240,12429,1257,12457,1253,12515,1257,12524,1253],[12070,1348,12092,1350,12112,1338,12120,1343,12152,1313,12147,1293,12154,1264,12140,1230,12124,1222,12112,1225,12096,1245,12065,1317,12051,1326,12046,1339,12034,1341,12040,1352,12070,1348],[10604,-167,10618,-200,10514,-200,10537,-181,10541,-161,10558,-153,10570,-173,10575,-166,10572,-153,10582,-151,10598,-154,10604,-167],[12601,932,12609,926,12619,928,12619,913,12631,895,12632,885,12614,860,12637,848,12646,820,12644,783,12657,768,12658,725,12644,701,12619,685,12624,673,12619,631,12604,684,12582,733,12569,726,12538,669,12559,647,12567,622,12567,598,12546,566,12535,560,12524,576,12523,607,12503,587,12493,588,12421,623,12408,640,12399,699,12419,727,12421,740,12397,767,12367,782,12349,781,12339,741,12318,753,12310,770,12299,755,12284,753,12279,772,12262,776,12248,764,12214,695,12203,693,12190,707,12205,736,12213,781,12224,794,12239,805,12291,816,12300,822,12300,836,12309,848,12334,857,12344,870,12368,862,12385,843,12388,819,12375,806,12380,805,12420,823,12440,860,12462,852,12473,856,12479,887,12487,897,12514,887,12521,903,12550,901,12554,914,12541,967,12547,976,12588,951,12601,932],[12110,1862,12185,1829,12204,1833,12215,1849,12227,1846,12232,1832,12218,1806,12215,1766,12224,1744,12239,1731,12241,1718,12252,1712,12214,1619,12179,1608,12160,1593,12156,1583,12161,1567,12139,1532,12169,1477,12163,1458,12177,1417,12191,1402,12221,1393,12229,1400,12220,1415,12249,1432,12263,1432,12294,1419,12307,1396,12310,1375,12323,1375,12330,1384,12326,1398,12332,1406,12343,1397,12381,1384,12386,1380,12381,1372,12361,1370,12355,1365,12382,1327,12379,1311,12414,1304,12406,1257,12388,1269,12395,1292,12363,1291,12331,1304,12330,1322,12316,1344,12286,1362,12259,1391,12247,1389,12251,1366,12267,1340,12268,1325,12260,1319,12238,1352,12207,1379,12178,1394,12150,1384,12134,1365,12110,1368,12084,1389,12073,1390,12064,1381,12062,1419,12092,1449,12094,1465,12059,1488,12055,1477,12059,1448,12044,1445,12025,1479,12008,1485,11988,1587,11977,1601,11977,1625,11983,1633,12016,1605,12037,1611,12030,1665,12041,1696,12043,1738,12036,1764,12060,1851,12082,1860,12110,1862],[13347,-73,13397,-74,13411,-85,13407,-100,13426,-136,13411,-172,13415,-200,13717,-200,13712,-184,13781,-148,13906,-200,13203,-200,13193,-156,13130,-139,13112,-146,13100,-142,13105,-128,13119,-117,13126,-86,13180,-70,13213,-45,13251,-35,13286,-42,13347,-73],[12489,100,12443,47,12375,31,12327,33,12300,49,12184,44,12152,50,12101,44,12046,51,12013,17,12001,-31,12010,-65,12027,-90,12052,-104,12067,-137,12104,-141,12115,-134,12128,-112,12158,-83,12174,-93,12197,-93,12228,-76,12289,-75,12283,-66,12317,-57,12342,-71,12338,-100,12323,-100,12305,-87,12290,-90,12225,-155,12186,-169,12165,-190,12140,-183,12135,-195,12145,-200,11927,-200,11935,-183,11931,-141,11951,-91,11971,-68,11984,-86,11972,-9,11986,4,11981,24,12027,97,12032,98,12042,85,12060,85,12087,125,12108,133,12141,124,12159,107,12244,102,12284,85,12307,94,12385,84,12428,102,12441,118,12453,123,12460,139,12479,147,12499,170,12516,164,12523,150,12489,100],[9649,523,9684,527,9755,521,9791,488,9800,466,9825,442,9824,419,9831,409,9866,393,9878,376,9915,358,9973,318,10053,219,10089,195,10083,224,10094,229,10105,226,10130,201,10148,169,10179,162,10210,136,10224,99,10239,84,10295,66,10307,49,10301,42,10255,22,10289,28,10334,51,10348,48,10367,29,10379,5,10343,-19,10341,-36,10351,-47,10344,-58,10353,-75,10372,-89,10420,-105,10436,-104,10451,-182,10470,-200,10085,-200,10039,-110,10031,-83,9986,-31,9967,5,9916,35,9880,150,9860,187,9808,219,9770,236,9759,285,9739,298,9697,358,9680,371,9644,382,9543,486,9521,528,9523,556,9528,559,9574,558,9613,529,9649,523],[11681,669,11679,661,11691,666,11713,697,11723,694,11729,668,11761,651,11769,635,11761,620,11762,594,11750,588,11782,594,11800,605,11812,586,11794,579,11797,571,11835,581,11851,573,11859,559,11926,537,11925,520,11913,510,11867,496,11826,499,11818,483,11856,450,11855,438,11801,425,11770,434,11750,413,11746,408,11778,369,11763,364,11751,373,11745,363,11706,362,11734,343,11735,319,11761,306,11764,295,11757,293,11770,289,11764,283,11778,275,11806,232,11804,222,11779,203,11808,170,11864,132,11899,98,11889,89,11853,81,11819,87,11791,110,11796,89,11774,73,11752,24,11746,-32,11756,-77,11724,-93,11691,-122,11680,-118,11674,-104,11675,-133,11628,-179,11642,-179,11644,-200,11010,-200,10996,-186,11004,-153,10994,-118,10968,-94,10933,-88,10926,-81,10937,-64,10916,-49,10912,-39,10919,-1,10926,3,10895,36,10891,79,10896,113,10913,125,10901,124,10905,144,10938,192,10963,203,10972,186,10986,176,11011,170,11035,172,11067,155,11089,153,11110,140,11122,140,11106,149,11104,163,11115,174,11127,214,11121,220,11121,238,11124,244,11144,238,11144,263,11151,274,11173,285,11299,316,11392,424,11401,457,11443,466,11499,502,11505,502,11503,490,11543,497,11558,519,11547,525,11542,541,11560,560,11574,553,11588,561,11606,588,11614,613,11650,652,11675,698,11683,695,11681,669],[14276,5439,14298,5414,14292,5379,14326,5322,14333,5296,14332,5261,14317,5235,14319,5195,14332,5158,14346,5147,14382,5028,14405,4990,14434,4918,14469,4887,14471,4864,14462,4882,14405,4925,14373,4931,14338,4929,14310,4920,14257,4807,14256,4774,14275,4745,14294,4732,14322,4679,14348,4675,14358,4636,14343,4603,14335,4648,14328,4656,14283,4661,14269,4671,14258,4670,14240,4656,14208,4592,14196,4601,14183,4645,14204,4714,14197,4759,14218,4801,14213,4829,14186,4875,14202,4908,14214,4957,14215,5022,14207,5063,14221,5100,14221,5122,14209,5143,14172,5174,14181,5179,14167,5193,14166,5227,14185,5279,14183,5334,14197,5346,14214,5350,14232,5341,14253,5345,14258,5354,14251,5359,14268,5367,14264,5374,14271,5389,14234,5428,14255,5428,14269,5442,14276,5439],[14382,4412,14410,4410,14448,4395,14472,4393,14537,4433,14513,4387,14514,4366,14534,4330,14549,4328,14567,4339,14583,4339,14550,4318,14535,4318,14492,4300,14463,4295,14420,4297,14397,4288,14343,4242,14324,4200,14251,4226,14185,4258,14141,4255,14099,4234,14071,4256,14048,4256,14035,4244,14033,4229,14053,4213,14073,4212,14115,4181,14100,4174,14066,4182,14039,4152,14015,4142,14004,4147,14000,4158,14011,4191,14006,4207,13983,4228,13986,4258,14043,4295,14049,4305,14040,4317,14039,4330,14049,4334,14078,4321,14114,4318,14130,4320,14138,4328,14140,4364,14165,4402,14166,4426,14176,4448,14178,4472,14158,4516,14167,4540,14194,4551,14288,4467,14382,4412],[14123,4137,14145,4140,14140,4110,14143,4072,14146,4061,14180,4029,14199,3979,14198,3943,14190,3911,14166,3898,14155,3876,14147,3840,14111,3834,14096,3815,14093,3795,14104,3747,14100,3711,14073,3673,14057,3623,14062,3606,14087,3572,14064,3566,14046,3551,14036,3518,14006,3504,13992,3490,13980,3496,13983,3530,14010,3559,13999,3567,13983,3566,13977,3549,13965,3541,13974,3525,13968,3515,13947,3530,13925,3528,13913,3515,13909,3484,13890,3463,13876,3470,13880,3497,13890,3502,13872,3512,13858,3509,13819,3460,13754,3466,13706,3458,13729,3470,13727,3477,13703,3477,13696,3484,13691,3471,13685,3498,13690,3503,13680,3505,13669,3498,13653,3468,13688,3443,13685,3432,13633,3418,13592,3356,13569,3349,13545,3355,13513,3401,13510,3429,13531,3442,13542,3462,13504,3463,13474,3477,13425,3471,13397,3453,13344,3443,13314,3430,13302,3433,13266,3425,13242,3435,13231,3432,13214,3384,13174,3405,13123,3395,13107,3402,13092,3398,13089,3426,13100,3439,13135,3441,13226,3502,13270,3542,13292,3551,13327,3556,13338,3546,13398,3551,13518,3575,13527,3572,13523,3559,13533,3553,13568,3550,13590,3561,13609,3577,13601,3599,13607,3612,13670,3674,13675,3695,13672,3720,13684,3738,13732,3752,13734,3744,13690,3712,13699,3703,13702,3684,13725,3675,13734,3677,13751,3695,13832,3722,13863,3747,13888,3784,13940,3814,13952,3850,13980,3888,14004,3941,14006,3962,14000,3986,13974,3992,13991,4002,14001,4026,13992,4053,13997,4067,14028,4085,14034,4101,14032,4116,14039,4123,14063,4120,14068,4089,14075,4083,14094,4094,14112,4088,14122,4099,14125,4121,14120,4124,14080,4114,14080,4125,14094,4150,14123,4137],[13436,3426,13464,3423,13468,3385,13474,3382,13438,3361,13418,3325,13396,3345,13363,3351,13329,3336,13298,3284,13280,3275,13264,3276,13271,3290,13249,3292,13243,3306,13251,3329,13240,3333,13241,3343,13203,3334,13264,3369,13279,3399,13294,3410,13319,3393,13358,3402,13364,3413,13360,3424,13395,3435,13436,3426],[13118,3360,13137,3357,13158,3365,13169,3360,13171,3350,13154,3327,13190,3325,13185,3312,13195,3305,13191,3297,13201,3292,13166,3247,13146,3188,13146,3167,13134,3140,13107,3144,13104,3138,13110,3126,13069,3101,13079,3127,13070,3158,13079,3162,13078,3171,13065,3172,13056,3156,13054,3140,13064,3127,13059,3118,13020,3129,13015,3141,13029,3145,13032,3160,13019,3177,13019,3209,13040,3222,13064,3262,13050,3266,13057,3273,13055,3283,13038,3309,13024,3318,13013,3310,13018,3285,13033,3285,13034,3270,13024,3268,13005,3277,12977,3257,12983,3273,12969,3288,12968,3306,12983,3289,12999,3285,12990,3302,12958,3324,12961,3334,12984,3332,12983,3344,13037,3363,13049,3384,13072,3393,13095,3387,13106,3367,13118,3360],[12101,2262,12090,2238,12084,2192,12074,2196,12058,2236,12032,2255,12008,2309,12013,2365,12063,2448,12104,2503,12159,2528,12191,2506,12193,2497,12182,2482,12183,2453,12161,2405,12140,2317,12101,2262],[11089,1999,11101,1966,11082,1956,11064,1929,11045,1875,11005,1850,11002,1842,10982,1840,10970,1826,10952,1822,10870,1854,10864,1887,10867,1930,10928,1976,10918,1977,10926,1988,11021,2006,11039,1998,11039,2006,11059,1998,11065,2014,11089,1999],[16203,5600,16178,5566,16173,5536,16182,5514,16208,5489,16210,5475,16163,5452,16129,5452,16113,5460,16077,5454,16007,5419,15992,5401,15984,5378,15995,5355,15990,5338,16000,5328,16002,5313,15958,5324,15895,5305,15875,5291,15857,5305,15847,5303,15843,5296,15861,5287,15848,5263,15849,5238,15810,5181,15675,5097,15667,5123,15652,5138,15649,5191,15637,5251,15623,5263,15611,5287,15595,5374,15562,5487,15556,5535,15570,5600,13742,5600,13646,5558,13618,5535,13554,5511,13526,5494,13521,5484,13526,5473,13585,5458,13680,5462,13682,5445,13668,5393,13672,5380,13716,5382,13726,5403,13709,5413,13714,5418,13738,5428,13767,5428,13734,5410,13784,5395,13765,5387,13752,5371,13722,5358,13725,5355,13795,5360,13825,5373,13838,5391,13853,5396,13857,5382,13825,5352,13845,5354,13866,5375,13870,5387,13871,5422,13866,5430,13932,5419,13971,5428,14018,5405,14035,5381,14069,5360,14138,5329,14140,5318,14118,5301,14084,5309,14126,5284,14125,5255,14113,5243,14149,5218,14139,5206,14137,5192,14093,5162,14069,5123,14067,5105,14052,5080,14048,5055,14054,5013,14062,5008,14046,4991,14052,4960,14032,4912,14038,4896,14022,4877,14011,4842,13937,4789,13900,4738,13859,4706,13834,4654,13821,4646,13811,4625,13769,4582,13680,4517,13625,4467,13614,4449,13587,4437,13553,4397,13548,4383,13513,4353,13401,4295,13316,4270,13300,4281,13286,4279,13271,4288,13230,4288,13231,4331,13195,4310,13187,4310,13201,4328,13180,4325,13116,4263,13071,4266,13083,4252,13073,4233,13064,4227,13046,4230,13024,4218,12976,4171,12969,4160,12977,4130,12971,4086,12934,4073,12911,4049,12870,4032,12851,4013,12830,4004,12797,4000,12787,3990,12757,3978,12752,3938,12742,3937,12740,3921,12779,3908,12833,3868,12862,3818,12934,3727,12942,3706,12947,3674,12941,3605,12946,3601,12957,3605,12956,3595,12933,3533,12921,3518,12908,3512,12851,3510,12842,3502,12844,3487,12809,3493,12804,3502,12771,3496,12764,3489,12774,3478,12772,3472,12763,3469,12752,3484,12740,3482,12739,3474,12748,3463,12732,3446,12717,3455,12726,3466,12725,3476,12690,3444,12676,3451,12653,3431,12648,3449,12627,3467,12630,3472,12653,3470,12647,3476,12659,3482,12642,3482,12629,3515,12649,3550,12662,3557,12649,3565,12672,3577,12675,3587,12665,3592,12669,3601,12654,3617,12649,3669,12639,3665,12618,3669,12616,3677,12622,3687,12649,3701,12678,3695,12687,3682,12698,3694,12687,3698,12674,3719,12679,3730,12665,3745,12656,3772,12663,3778,12637,3788,12612,3774,12605,3787,12577,3799,12558,3781,12536,3772,12531,3784,12499,3793,12525,3806,12521,3808,12469,3813,12488,3823,12488,3834,12507,3856,12531,3866,12555,3869,12517,3881,12541,3929,12536,3953,12478,3976,12473,3965,12464,3961,12456,3979,12435,3991,12435,4001,12411,3984,12376,3982,12365,3988,12358,3979,12284,3960,12233,3937,12198,3905,12168,3900,12165,3886,12116,3873,12111,3892,12168,3911,12163,3922,12182,3939,12128,3939,12127,3955,12152,3964,12147,3976,12152,3985,12180,3995,12226,4050,12214,4069,12186,4084,12183,4097,12173,4085,12118,4090,12077,4059,12048,4023,11959,3990,11939,3975,11922,3941,11898,3918,11863,3918,11830,3907,11804,3923,11778,3913,11755,3869,11765,3842,11801,3818,11854,3810,11880,3813,11894,3804,11909,3770,11899,3764,11895,3733,11911,3720,11945,3713,11976,3715,11989,3725,11988,3735,12031,3762,12026,3768,12075,3783,12164,3746,12196,3744,12206,3753,12234,3740,12267,3740,12257,3732,12259,3718,12245,3707,12252,3695,12234,3683,12224,3685,12216,3696,12193,3696,12105,3661,12081,3663,12089,3644,12071,3641,12064,3613,12039,3605,12033,3611,12033,3623,12018,3620,12010,3612,12029,3598,12006,3586,11998,3574,11972,3559,11943,3530,11917,3485,11920,3475,11935,3475,11958,3458,12027,3427,12051,3364,12087,3302,12086,3266,12134,3243,12145,3215,12183,3190,12187,3170,12176,3170,12135,3186,12097,3187,12079,3203,12052,3211,12003,3194,12019,3191,12050,3202,12071,3198,12079,3182,12106,3172,12166,3132,12183,3106,12188,3092,12142,3079,12100,3056,12082,3035,12045,3039,12020,3024,12050,3030,12063,3013,12091,3016,12126,3030,12143,3023,12168,2998,12208,2987,12151,2948,12189,2963,12197,2949,12192,2913,12172,2926,12154,2924,12145,2913,12168,2895,12154,2893,12166,2885,12147,2864,12161,2829,12151,2832,12127,2822,12122,2835,12115,2833,12096,2804,12075,2801,12083,2789,12059,2758,12061,2741,12028,2710,12004,2663,11988,2661,11983,2685,11971,2673,11959,2679,11964,2662,11979,2655,11988,2633,11946,2605,11914,2612,11933,2595,11962,2600,11965,2592,11954,2559,11962,2539,11942,2546,11918,2545,11917,2535,11929,2523,11898,2521,11891,2513,11895,2500,11891,2493,11864,2484,11872,2475,11866,2462,11830,2457,11809,2463,11801,2448,11784,2447,11788,2440,11803,2438,11806,2425,11784,2401,11774,2401,11763,2384,11747,2384,11737,2359,11729,2371,11708,2358,11691,2365,11686,2345,11663,2335,11670,2328,11654,2318,11647,2295,11625,2298,11616,2289,11585,2280,11564,2285,11550,2272,11520,2282,11485,2262,11475,2263,11465,2275,11454,2262,11455,2253,11434,2259,11427,2254,11434,2240,11427,2230,11390,2240,11401,2251,11383,2261,11362,2286,11362,2313,11352,2310,11345,2305,11344,2294,11333,2291,11355,2259,11359,2235,11355,2222,11315,2208,11309,2221,11295,2191,11281,2195,11259,2178,11236,2198,11239,2180,11230,2174,11194,2185,11187,2172,11178,2172,11160,2156,11132,2149,11102,2151,11100,2143,11077,2139,11057,2121,11046,2123,11041,2134,11038,2117,11016,2094,11018,2086,11036,2084,11031,2067,11051,2052,11045,2036,11035,2029,10994,2029,10989,2041,10998,2040,10997,2045,10986,2051,10966,2092,10968,2113,10978,2134,10992,2138,10993,2148,10983,2148,10976,2156,10969,2153,10952,2169,10954,2154,10935,2145,10908,2144,10910,2159,10877,2163,10861,2177,10859,2190,10848,2190,10850,2163,10845,2161,10832,2169,10825,2156,10781,2150,10741,2128,10735,2105,10716,2095,10707,2100,10689,2095,10668,2100,10675,2074,10655,2053,10652,2029,10617,1999,10598,1994,10581,1959,10579,1929,10562,1897,10589,1850,10650,1795,10648,1772,10635,1777,10712,1706,10718,1690,10773,1649,10783,1632,10803,1633,10827,1609,10858,1558,10882,1538,10909,1472,10909,1455,10930,1386,10929,1377,10925,1385,10927,1328,10942,1296,10945,1260,10933,1275,10922,1265,10931,1239,10921,1241,10926,1195,10925,1191,10920,1200,10920,1173,10913,1160,10904,1159,10899,1134,10882,1132,10827,1093,10810,1090,10800,1072,10784,1070,10726,1040,10709,1050,10701,1066,10695,1040,10681,1043,10673,1054,10661,1047,10674,1044,10676,1030,10647,1030,10679,1012,10660,986,10614,1022,10651,982,10657,964,10648,956,10638,956,10583,1000,10616,959,10621,950,10617,940,10550,909,10532,880,10512,863,10477,860,10490,875,10482,880,10485,961,10490,982,10509,990,10503,1007,10480,1020,10466,1017,10426,1054,10394,1059,10387,1065,10384,1058,10366,1051,10359,1055,10354,1067,10368,1076,10372,1089,10365,1106,10353,1115,10336,1092,10315,1091,10309,1121,10312,1146,10301,1159,10300,1171,10295,1177,10291,1170,10260,1220,10254,1211,10226,1239,10223,1233,10203,1253,10172,1269,10144,1262,10090,1265,10096,1343,10060,1357,10023,1348,10002,1335,9999,1324,10009,1304,9996,1269,9999,1217,9963,1146,9949,1089,9916,1032,9916,973,9929,941,9925,927,9940,921,9972,931,9983,929,9999,859,10013,843,10016,851,10028,827,10054,723,10044,728,10038,754,10028,755,10032,772,10026,777,10016,773,10016,760,10042,719,10059,718,10102,686,10130,691,10150,686,10180,647,10210,624,10234,617,10253,586,10298,552,10320,526,10345,467,10347,439,10336,377,10345,352,10344,293,10354,277,10381,258,10429,148,10428,142,10418,137,10398,162,10399,146,10369,145,10348,133,10336,155,10273,186,10255,204,10215,225,10178,257,10152,268,10130,289,10135,301,10130,325,10072,397,10080,402,10062,437,10062,465,10048,504,10035,559,10034,598,10026,618,9987,675,9970,688,9972,711,9955,722,9960,736,9936,737,9926,762,9918,772,9908,772,9905,789,9879,806,9870,826,9858,834,9842,818,9836,819,9824,842,9824,877,9837,929,9870,1019,9856,1003,9852,1011,9847,1068,9868,1099,9874,1124,9874,1159,9888,1172,9880,1178,9864,1174,9870,1223,9860,1224,9868,1235,9862,1244,9866,1266,9857,1316,9825,1373,9824,1393,9820,1398,9815,1365,9811,1371,9810,1416,9791,1465,9793,1470,9802,1465,9794,1476,9787,1474,9781,1486,9771,1588,9758,1602,9763,1646,9772,1657,9738,1652,9721,1689,9720,1710,9685,1740,9691,1731,9685,1720,9691,1703,9681,1678,9662,1656,9636,1652,9628,1660,9625,1677,9619,1677,9632,1644,9629,1641,9576,1617,9568,1598,9539,1572,9530,1576,9535,1610,9518,1583,9500,1583,9500,5600,16203,5600],[14571,1876,14568,1873,14564,1881,14569,1880,14571,1876],[14571,1634,14566,1634,14563,1638,14570,1638,14571,1634],[14526,1416,14522,1411,14516,1414,14515,1416,14523,1419,14527,1418,14526,1416],[11423,2221,11421,2220,11413,2229,11419,2230,11425,2226,11423,2221],[10132,299,10127,297,10127,303,10131,307,10133,305,10132,299],[12360,-170,12353,-171,12348,-168,12349,-153,12353,-150,12362,-163,12360,-170],[12675,3434,12677,3430,12669,3431,12665,3435,12665,3439,12670,3440,12675,3434],[15481,4931,15471,4927,15461,4929,15461,4938,15482,4965,15490,4963,15488,4957,15480,4947,15483,4935,15481,4931],[12116,607,12122,600,12128,602,12139,600,12141,594,12129,587,12122,594,12108,589,12102,592,12093,590,12088,595,12090,601,12104,610,12116,607],[13435,3448,13425,3442,13418,3452,13433,3453,13437,3452,13435,3448],[13460,738,13454,736,13451,744,13452,753,13456,759,13461,762,13465,771,13466,766,13460,738],[14578,1808,14573,1806,14581,1817,14584,1814,14578,1808],[14575,1513,14575,1511,14568,1512,14571,1521,14582,1527,14575,1513],[14474,1326,14470,1326,14466,1329,14465,1343,14479,1353,14484,1362,14491,1360,14494,1357,14478,1341,14474,1326],[14566,1497,14562,1492,14559,1503,14562,1506,14565,1506,14566,1497],[13814,950,13807,942,13808,949,13815,958,13819,959,13821,955,13818,951,13814,950],[16298,532,16299,528,16292,532,16298,532],[15831,681,15826,679,15818,680,15816,688,15813,690,15813,694,15819,698,15830,695,15833,689,15831,681],[11736,822,11729,819,11728,831,11735,829,11736,822],[11708,788,11703,781,11697,789,11699,805,11708,807,11708,788],[11992,1049,11979,1045,11976,1055,11985,1064,12001,1057,11992,1049],[11986,1153,11988,1147,11985,1139,11983,1137,11973,1143,11972,1147,11986,1153],[12010,1217,12019,1217,12023,1222,12026,1214,12034,1208,12032,1201,12017,1202,12010,1199,12001,1201,11986,1220,11989,1230,11992,1232,12010,1217],[12004,1170,11996,1167,11994,1169,11986,1195,11992,1198,12003,1192,12007,1186,12007,1178,12004,1170],[12265,1047,12254,1043,12252,1049,12254,1061,12265,1072,12270,1074,12274,1065,12268,1050,12265,1047],[12337,945,12333,942,12332,949,12339,997,12371,1047,12404,1127,12401,1040,12370,1013,12349,959,12337,945],[12376,1128,12381,1115,12374,1115,12371,1125,12376,1128],[12460,979,12458,975,12448,975,12436,963,12412,960,12394,962,12387,968,12382,982,12391,992,12406,1000,12417,1014,12434,1016,12458,1003,12456,988,12460,979],[12481,914,12478,908,12467,913,12464,918,12465,923,12474,924,12481,914],[12370,924,12371,913,12362,910,12354,913,12349,919,12349,922,12353,921,12366,928,12370,924],[12025,526,12019,517,12012,522,12010,517,12001,515,11996,508,11982,507,11983,513,12008,526,12016,533,12021,534,12025,526],[12209,643,12196,642,12188,652,12187,656,12181,661,12183,666,12191,668,12206,674,12229,664,12232,660,12225,658,12220,648,12209,643],[12606,977,12599,984,12600,993,12608,1006,12613,994,12612,986,12617,980,12614,977,12606,977],[12569,991,12567,989,12565,994,12550,1012,12552,1031,12567,1044,12569,1039,12565,1024,12570,1007,12569,991],[12027,1375,12027,1368,12010,1378,12010,1384,12012,1386,12021,1382,12027,1375],[12191,1354,12200,1355,12212,1346,12212,1336,12200,1320,12183,1333,12182,1343,12187,1357,12191,1354],[12209,1235,12201,1211,12196,1219,12198,1224,12192,1233,12199,1244,12200,1260,12214,1265,12209,1235],[12231,1253,12226,1250,12225,1256,12228,1259,12231,1253],[12266,1231,12260,1229,12242,1245,12247,1249,12260,1249,12267,1242,12268,1238,12266,1231],[12328,1285,12337,1270,12305,1299,12297,1303,12295,1306,12296,1311,12304,1311,12321,1291,12328,1285],[12377,1245,12378,1237,12362,1257,12359,1263,12362,1268,12371,1261,12377,1245],[12372,1229,12391,1217,12404,1197,12404,1175,12372,1195,12374,1200,12347,1222,12316,1193,12327,1240,12323,1258,12356,1244,12372,1229],[12435,1363,12433,1357,12425,1359,12417,1353,12406,1361,12404,1366,12412,1379,12412,1398,12422,1408,12431,1395,12442,1387,12440,1368,12435,1363],[12218,1405,12217,1401,12196,1416,12196,1423,12218,1405],[12203,1500,12205,1497,12202,1496,12197,1489,12202,1476,12199,1466,12193,1466,12191,1467,12194,1474,12192,1480,12182,1496,12184,1504,12197,1505,12203,1500],[12192,1890,12186,1882,12182,1884,12189,1899,12194,1901,12199,1896,12192,1890],[12125,1908,12125,1902,12120,1905,12119,1914,12121,1918,12124,1914,12125,1908],[12152,1936,12153,1927,12147,1927,12137,1936,12139,1940,12152,1936],[12196,2037,12191,2036,12194,2045,12199,2048,12203,2047,12196,2037],[12188,2078,12183,2070,12179,2070,12185,2084,12187,2084,12188,2078],[14707,-196,14727,-200,14743,-200,14662,-200,14666,-197,14676,-198,14686,-195,14707,-196],[14977,-155,14976,-159,14967,-158,14955,-147,14955,-141,14958,-135,14963,-136,14972,-143,14977,-155],[13538,-65,13589,-73,13616,-98,13637,-109,13617,-121,13591,-118,13584,-112,13575,-82,13564,-88,13543,-77,13538,-65],[13547,-159,13587,-164,13620,-166,13639,-172,13682,-175,13689,-180,13662,-187,13646,-189,13632,-187,13623,-189,13619,-186,13587,-175,13549,-167,13547,-159],[13496,-112,13492,-113,13486,-111,13481,-104,13483,-98,13489,-94,13494,-98,13496,-103,13500,-103,13496,-112],[13035,-169,13037,-175,13042,-180,13041,-189,13038,-190,13042,-197,13037,-199,12995,-200,12989,-199,12974,-187,12999,-176,13035,-169],[13100,-132,13097,-134,13085,-132,13078,-126,13067,-96,13090,-89,13094,-92,13103,-92,13108,-97,13105,-119,13100,-132],[13091,-78,13088,-83,13083,-86,13040,-92,13049,-83,13081,-81,13081,-76,13091,-78],[13063,-53,13057,-53,13047,-49,13061,-42,13068,-47,13063,-53],[13081,0,13103,-4,13128,-15,13134,-29,13126,-37,13122,-37,13110,-33,13101,-36,13095,-34,13090,-27,13081,-23,13068,-8,13062,-9,13064,-14,13069,-18,13076,-29,13084,-30,13090,-34,13090,-42,13075,-44,13070,-39,13069,-30,13055,-37,13050,-27,13034,-26,13024,-21,13029,-15,13029,-10,13036,-7,13043,-10,13050,-6,13055,-7,13081,0],[12955,-19,12951,-19,12947,-13,12937,-7,12931,5,12954,-14,12955,-19],[12845,205,12830,204,12826,208,12822,230,12833,247,12847,257,12860,260,12869,247,12862,222,12855,210,12845,205],[12745,-1,12745,-4,12740,2,12743,14,12745,-1],[12742,64,12737,63,12738,74,12744,73,12745,68,12742,64],[12725,-50,12712,-52,12710,-41,12713,-28,12719,-26,12729,-28,12725,-32,12728,-39,12725,-50],[12730,-78,12729,-80,12716,-76,12721,-62,12726,-62,12730,-78],[12757,-32,12768,-47,12761,-61,12766,-69,12780,-69,12784,-72,12788,-81,12784,-85,12776,-88,12767,-83,12762,-77,12746,-81,12744,-74,12747,-64,12738,-60,12730,-50,12732,-34,12737,-33,12745,-41,12753,-31,12757,-32],[12815,-166,12806,-171,12791,-169,12774,-169,12756,-173,12746,-170,12739,-165,12746,-145,12759,-135,12765,-133,12790,-144,12815,-160,12815,-166],[12602,-179,12633,-182,12629,-186,12596,-192,12584,-191,12543,-194,12543,-188,12539,-184,12545,-181,12552,-180,12572,-181,12602,-179],[12497,-171,12506,-174,12510,-174,12515,-169,12519,-171,12520,-178,12526,-177,12532,-181,12532,-188,12514,-189,12501,-194,12483,-190,12464,-198,12442,-200,12433,-186,12438,-169,12442,-166,12466,-164,12497,-171],[12385,-196,12386,-200,12380,-199,12378,-188,12385,-196],[12321,-117,12323,-123,12320,-129,12324,-139,12334,-125,12344,-124,12353,-129,12355,-134,12351,-145,12345,-150,12337,-151,12333,-144,12327,-144,12324,-158,12317,-162,12312,-156,12318,-149,12315,-130,12298,-151,12289,-159,12281,-143,12283,-128,12291,-118,12316,-116,12321,-117],[12315,-182,12308,-190,12307,-186,12311,-179,12314,-177,12315,-182],[12186,-41,12191,-45,12188,-50,12176,-49,12165,-53,12167,-48,12175,-41,12186,-41],[12682,403,12678,401,12671,402,12671,407,12681,426,12672,434,12672,442,12676,455,12681,454,12686,448,12692,429,12685,418,12682,403],[12672,388,12672,383,12666,393,12664,404,12674,392,12672,388],[12685,377,12683,376,12680,378,12678,384,12681,386,12686,381,12685,377],[12566,344,12563,340,12551,346,12552,355,12546,368,12547,373,12554,367,12566,344],[12541,265,12540,263,12536,275,12539,281,12545,276,12541,271,12541,265],[11792,405,11774,400,11763,412,11767,420,11766,425,11776,425,11788,419,11792,405],[11766,328,11765,325,11756,333,11754,339,11755,343,11764,344,11768,341,11766,328],[10895,-162,10884,-166,10880,-157,10888,-154,10896,-156,10895,-162],[10971,-118,10951,-128,10946,-128,10943,-124,10948,-99,10962,-98,10974,-104,10975,-115,10971,-118],[10889,290,10884,285,10879,289,10888,300,10889,290],[10832,369,10818,365,10810,371,10824,379,10824,381,10809,385,10805,389,10800,398,10800,404,10825,422,10825,415,10839,399,10840,384,10832,369],[10629,316,10628,309,10621,313,10620,321,10622,323,10627,322,10629,316],[10576,286,10572,286,10571,289,10569,306,10584,298,10581,290,10576,286],[10171,208,10177,194,10174,188,10172,179,10160,172,10150,173,10147,176,10140,190,10141,202,10145,207,10154,206,10164,213,10171,208],[10243,99,10238,96,10228,108,10223,135,10226,140,10236,135,10244,123,10243,99],[10249,146,10250,133,10228,145,10208,150,10202,156,10202,161,10204,163,10247,151,10249,146],[10303,75,10301,71,10297,74,10271,78,10249,86,10246,89,10251,109,10255,113,10273,99,10300,86,10303,75],[10317,87,10314,84,10309,85,10289,100,10270,105,10273,116,10279,117,10300,107,10307,101,10317,87],[10328,54,10314,55,10319,70,10324,70,10329,61,10328,54],[10342,105,10343,99,10336,101,10332,107,10338,113,10342,105],[10345,66,10343,65,10334,78,10339,87,10350,72,10345,66],[10383,80,10383,77,10374,83,10375,89,10383,80],[10402,118,10409,114,10414,117,10413,109,10406,99,10396,101,10393,107,10396,114,10400,114,10402,118],[10459,122,10459,114,10465,110,10466,105,10465,96,10458,83,10450,85,10447,91,10448,93,10443,96,10446,100,10444,105,10425,101,10425,110,10436,118,10443,120,10450,118,10459,122],[10424,83,10418,80,10410,90,10411,93,10412,94,10417,90,10423,88,10424,83],[10469,6,10470,4,10460,9,10450,23,10454,22,10469,6],[10478,-18,10481,-19,10484,-14,10500,-28,10495,-28,10491,-32,10470,-21,10456,-25,10445,-19,10450,-13,10454,2,10464,-2,10465,-8,10471,-10,10478,-18],[10447,-33,10459,-47,10451,-60,10449,-61,10441,-58,10436,-66,10433,-54,10426,-46,10430,-39,10436,-40,10447,-33],[10374,-35,10361,-38,10346,-36,10348,-30,10355,-23,10372,-28,10377,-32,10374,-35],[9748,147,9793,97,9782,56,9769,60,9760,83,9740,95,9730,119,9708,143,9725,142,9736,154,9748,147],[9916,-178,9907,-178,9883,-161,9860,-120,9868,-97,9887,-92,9893,-95,9927,-163,9927,-174,9916,-178],[9846,-53,9840,-58,9831,-53,9843,-23,9832,0,9837,1,9842,-2,9855,-26,9846,-53],[9734,208,9733,205,9722,216,9711,222,9716,223,9729,220,9733,215,9734,208],[9646,236,9640,235,9634,237,9629,243,9602,260,9594,260,9588,264,9581,265,9572,283,9577,285,9581,292,9590,289,9600,278,9610,274,9618,266,9642,251,9646,236],[9536,581,9534,578,9528,580,9522,589,9524,591,9536,588,9536,581],[11139,242,11136,240,11131,244,11130,274,11133,277,11138,271,11139,242],[11714,717,11708,711,11706,726,11715,734,11727,735,11727,722,11724,718,11714,717],[16804,5456,16808,5451,16768,5470,16749,5479,16744,5486,16751,5486,16759,5480,16788,5469,16804,5456],[16665,5484,16664,5469,16623,5494,16599,5519,16575,5529,16593,5535,16628,5531,16625,5517,16665,5484],[15641,5066,15633,5064,15617,5073,15621,5078,15638,5086,15646,5086,15649,5084,15648,5075,15641,5066],[15592,5030,15540,5004,15524,5009,15520,5026,15568,5040,15588,5068,15610,5077,15610,5056,15592,5030],[15408,4879,15404,4874,15399,4877,15409,4883,15413,4890,15423,4889,15421,4886,15408,4879],[15565,5082,15555,5081,15547,5091,15557,5093,15564,5091,15565,5082],[15310,4776,15305,4771,15299,4773,15308,4781,15310,4776],[15200,4690,15182,4679,15175,4679,15171,4685,15187,4687,15216,4711,15223,4714,15229,4714,15200,4690],[14969,4564,14945,4559,14967,4584,15031,4620,15055,4621,14969,4564],[14860,4532,14826,4522,14791,4499,14766,4498,14721,4455,14690,4440,14725,4486,14788,4523,14792,4538,14806,4526,14832,4528,14877,4553,14884,4536,14860,4532],[13794,5509,13821,5503,13810,5499,13796,5479,13772,5466,13766,5465,13746,5487,13723,5479,13758,5520,13794,5509],[13718,5510,13706,5493,13697,5492,13690,5496,13671,5496,13699,5509,13718,5510],[14671,4374,14668,4372,14661,4374,14662,4381,14683,4386,14690,4380,14671,4374],[14621,4450,14636,4442,14657,4444,14652,4437,14611,4425,14591,4410,14559,4385,14555,4366,14544,4374,14546,4387,14575,4407,14611,4450,14621,4450],[12429,2452,12424,2436,12419,2434,12413,2435,12408,2444,12412,2447,12421,2446,12430,2459,12433,2457,12429,2452],[12389,2428,12383,2427,12368,2429,12368,2432,12375,2435,12377,2441,12394,2436,12389,2428],[12545,2474,12536,2472,12527,2473,12528,2487,12533,2480,12545,2474],[12826,2665,12787,2644,12790,2633,12779,2626,12780,2615,12765,2609,12773,2643,12795,2659,12791,2669,12810,2667,12826,2688,12833,2681,12826,2665],[12900,2772,12896,2770,12890,2773,12888,2784,12891,2790,12895,2791,12902,2777,12900,2772],[12945,2821,12937,2813,12928,2820,12916,2825,12925,2828,12925,2831,12932,2836,12951,2840,12960,2848,12969,2852,12971,2843,12964,2841,12946,2827,12944,2825,12945,2821],[12932,2810,12933,2808,12923,2810,12919,2819,12926,2818,12932,2810],[13062,3026,13051,3024,13045,3026,13039,3039,13050,3047,13064,3039,13067,3037,13062,3026],[13096,3040,13087,3039,13087,3044,13094,3058,13095,3067,13101,3079,13106,3083,13108,3079,13106,3064,13099,3053,13096,3040],[12867,3278,12870,3276,12881,3278,12884,3276,12889,3265,12879,3264,12875,3259,12869,3260,12865,3266,12867,3278],[13008,3223,13000,3219,12996,3224,13002,3229,12998,3235,13002,3247,13001,3252,13017,3254,13020,3249,13020,3234,13008,3223],[13038,3242,13029,3242,13025,3243,13024,3246,13037,3253,13046,3252,13038,3242],[13337,3620,13333,3617,13324,3618,13319,3623,13321,3629,13330,3634,13338,3625,13337,3620],[13834,3782,13823,3783,13828,3785,13832,3797,13832,3799,13825,3799,13825,3808,13831,3816,13850,3832,13851,3826,13845,3808,13857,3807,13850,3790,13834,3782],[13948,4208,13943,4208,13941,4216,13943,4220,13956,4224,13951,4210,13948,4208],[14107,4533,14103,4527,14098,4536,14097,4546,14106,4545,14107,4533],[14130,4512,14123,4511,14114,4515,14113,4521,14120,4525,14125,4523,14133,4515,14130,4512],[13984,3306,13982,3305,13978,3308,13978,3313,13987,3309,13984,3306],[13946,3473,13945,3468,13939,3469,13937,3472,13937,3478,13943,3478,13946,3473],[13493,3429,13482,3420,13473,3421,13468,3425,13467,3429,13476,3437,13483,3447,13496,3455,13500,3454,13491,3440,13493,3429],[12908,3284,12905,3283,12900,3295,12903,3297,12911,3313,12915,3300,12918,3299,12915,3295,12911,3293,12908,3284],[12949,3322,12942,3318,12937,3318,12946,3333,12957,3336,12951,3329,12949,3322],[12980,3375,12973,3371,12968,3374,12972,3386,12978,3383,12980,3375],[12928,3412,12921,3408,12919,3414,12921,3432,12934,3428,12934,3423,12928,3412],[12939,3435,12937,3431,12927,3437,12933,3452,12933,3461,12945,3469,12948,3465,12948,3454,12938,3442,12939,3435],[13258,3411,13255,3407,13246,3409,13254,3417,13258,3411],[13227,3394,13231,3391,13244,3391,13236,3385,13221,3387,13221,3395,13227,3394],[11841,2452,11845,2446,11843,2441,11830,2444,11829,2448,11834,2447,11841,2452],[11818,2450,11815,2444,11809,2445,11808,2450,11810,2455,11818,2450],[12874,3480,12865,3474,12852,3482,12849,3486,12867,3501,12872,3501,12874,3480],[12807,3481,12806,3471,12798,3470,12794,3477,12788,3473,12783,3488,12791,3492,12804,3488,12807,3481],[12780,3461,12779,3458,12774,3463,12779,3468,12780,3461],[12633,3322,12628,3320,12624,3322,12617,3331,12620,3337,12634,3346,12676,3355,12690,3352,12693,3344,12687,3334,12671,3327,12658,3324,12633,3322],[12623,3437,12617,3435,12611,3440,12612,3444,12625,3456,12635,3455,12638,3450,12633,3443,12623,3437],[12652,3774,12651,3760,12646,3761,12641,3765,12637,3777,12641,3782,12649,3778,12652,3774],[12186,3149,12178,3146,12152,3155,12134,3164,12123,3176,12121,3181,12134,3180,12146,3176,12149,3169,12158,3164,12181,3155,12186,3149],[12230,2996,12228,2994,12216,3000,12203,3001,12198,3006,12197,3014,12211,3014,12228,3007,12232,3003,12230,2996],[12217,2968,12217,2966,12204,2974,12206,2977,12212,2978,12217,2968],[12240,2989,12240,2985,12237,2985,12233,2993,12235,2996,12240,2995,12240,2989],[11982,2546,11975,2541,11970,2543,11972,2555,11970,2559,11972,2564,11978,2565,11984,2559,11981,2551,11983,2548,11982,2546],[11039,2109,11042,2106,11052,2108,11054,2104,11050,2097,11042,2101,11028,2100,11026,2103,11031,2107,11039,2109],[10760,2122,10746,2109,10741,2109,10748,2127,10760,2122],[10752,2093,10747,2090,10740,2090,10755,2103,10752,2093],[10703,2075,10699,2074,10691,2082,10695,2087,10706,2082,10703,2075],[10687,2082,10685,2080,10677,2086,10680,2093,10687,2082],[10662,868,10657,870,10666,877,10665,870,10662,868],[10406,1039,10408,1023,10404,1011,10405,1006,10402,1003,10395,1024,10385,1037,10390,1037,10399,1043,10403,1043,10406,1039],[10305,1128,10299,1129,10301,1138,10304,1139,10305,1128],[10261,1168,10259,1157,10253,1161,10257,1169,10261,1168],[10243,1199,10243,1197,10230,1198,10228,1215,10232,1214,10243,1199],[10397,133,10382,127,10365,133,10370,142,10382,145,10396,139,10400,137,10397,133],[10422,273,10415,273,10413,277,10418,287,10422,273],[10029,530,10026,527,10019,528,10021,545,10024,547,10034,541,10029,530],[9985,647,9992,636,9987,630,9982,631,9974,626,9970,634,9966,637,9965,642,9975,641,9985,647],[9966,652,9964,652,9961,660,9965,671,9970,657,9966,652],[10008,970,10006,968,10003,971,9998,979,10004,979,10008,970],[10007,959,10005,946,9996,942,9993,948,9994,956,9995,958,10007,959],[9859,793,9858,792,9853,811,9860,806,9859,793],[9841,790,9840,783,9836,783,9830,778,9826,793,9832,817,9835,811,9843,809,9840,797,9841,790],[9831,905,9825,904,9827,913,9830,914,9831,905],[9854,1096,9848,1098,9853,1109,9854,1096],[9821,1095,9829,1078,9827,1074,9816,1090,9808,1089,9817,1098,9821,1095],[9818,993,9812,988,9814,997,9822,1005,9829,1005,9828,1001,9818,993],[9822,1148,9822,1146,9819,1147,9820,1157,9830,1178,9831,1172,9826,1152,9822,1148],[9852,1190,9847,1190,9847,1208,9852,1201,9861,1196,9852,1190],[9807,1169,9808,1164,9802,1170,9801,1186,9808,1173,9807,1169],[9855,1174,9853,1154,9843,1157,9838,1179,9852,1181,9855,1174],[9814,1215,9807,1216,9804,1223,9807,1229,9812,1228,9814,1215],[9807,1239,9800,1228,9794,1235,9799,1239,9807,1239],[9841,1260,9847,1257,9846,1247,9838,1235,9832,1234,9833,1251,9830,1261,9831,1268,9840,1265,9841,1260],[9832,1310,9831,1293,9826,1301,9825,1319,9826,1320,9832,1310],[9757,1625,9754,1624,9748,1631,9747,1646,9754,1650,9758,1649,9760,1643,9757,1625],[9908,759,9910,747,9904,755,9905,764,9908,759],[12431,1061,12429,1060,12434,1071,12438,1068,12438,1063,12431,1061],[12528,998,12529,993,12516,1006,12513,1015,12523,1012,12528,998],[12294,741,12294,736,12281,732,12280,739,12282,743,12287,740,12291,743,12294,741],[12578,696,12577,691,12568,707,12572,719,12578,713,12578,696],[12597,959,12595,957,12592,962,12597,976,12599,968,12597,959],[12461,1149,12448,1149,12443,1153,12436,1167,12444,1169,12451,1169,12462,1155,12461,1149],[12485,1160,12484,1154,12478,1158,12473,1172,12479,1168,12485,1160],[12972,3166,12969,3164,12971,3172,12979,3179,12979,3174,12972,3166],[12642,3649,12640,3643,12634,3647,12632,3661,12639,3657,12642,3649],[12491,3954,12485,3951,12485,3956,12489,3960,12493,3961,12491,3954],[12125,2809,12113,2806,12113,2814,12120,2820,12125,2814,12125,2809],[11355,2280,11356,2276,11342,2286,11340,2290,11346,2290,11355,2280],[11279,2160,11277,2158,11271,2170,11278,2177,11286,2175,11280,2170,11279,2160],[11264,2164,11252,2162,11256,2167,11265,2171,11264,2164],[11400,2221,11388,2221,11384,2224,11388,2228,11404,2233,11400,2228,11400,2221],[10717,1040,10708,1034,10708,1039,10717,1045,10720,1045,10717,1040],[10332,1072,10328,1068,10322,1078,10332,1072],[12617,3473,12616,3471,12611,3471,12605,3484,12601,3487,12608,3492,12617,3483,12617,3473],[16696,-52,16694,-55,16691,-52,16694,-49,16696,-52],[16964,583,16959,580,16965,594,16974,601,16973,598,16967,594,16964,583],[16883,731,16881,729,16867,732,16868,734,16883,731],[14219,2662,14217,2662,14211,2672,14216,2671,14220,2665,14219,2662],[13092,3748,13087,3745,13082,3748,13081,3751,13090,3755,13094,3753,13092,3748],[14588,4346,14593,4346,14594,4343,14589,4342,14587,4345,14588,4346],[14604,4341,14603,4342,14605,4343,14610,4344,14604,4341],[15165,735,15157,735,15163,739,15165,735],[12474,3798,12475,3795,12470,3792,12462,3794,12464,3798,12474,3798]];
+const WEEK = ["日","月","火","水","木","金","土"];
+
+/* ---------- 共通 ---------- */
+/* 通信に時間制限をつける（応答がないまま止まり続けるのを防ぐ） */
+async function fetchT(url, opt = {}, ms = 20000){
+  const ac = new AbortController(); const id = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { ...opt, signal: ac.signal }); }
+  catch(e){ throw new Error(e.name === "AbortError" ? `応答がありません（${ms/1000}秒）` : "通信できません"); }
+  finally { clearTimeout(id); }
+}
+async function getJSON(path){
+  const r = await fetchT(BASE + path + (path.includes("?") ? "&" : "?") + "_=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status + " " + path);
+  return r.json();
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clean = s => String(s ?? "").replace(/[\u3000\s]+/g, " ").trim();
+function jst(iso){ // "2026-09-24T11:00:00+09:00" → 日本時間の部品
+  const d = new Date(iso);
+  const j = new Date(d.getTime() + 9*3600e3);
+  return { y:j.getUTCFullYear(), m:j.getUTCMonth()+1, d:j.getUTCDate(), h:j.getUTCHours(), mi:j.getUTCMinutes(), w:WEEK[j.getUTCDay()], wi:j.getUTCDay(),
+           key: j.toISOString().slice(0,10) };
+}
+const fmtDay  = iso => { const t = jst(iso); return `${t.m}月${t.d}日(${t.w})`; };
+const fmtTime = iso => { const t = jst(iso); return `${t.d}日(${t.w}) ${t.h}時${t.mi ? t.mi + "分" : ""}`; };
+const todayKey = () => jst(new Date().toISOString()).key;
+const pick = (areas, fn) => areas.find(fn) || areas[0];
+const errBox = (msg, e) => `<div class="err">${esc(msg)}<br><span class="muted">${esc(e && e.message || "")}</span></div>`;
+
+/* 天気アイコン（天気コードの先頭の数字：1晴 2曇 3雨 4雪） */
+function icon(code){
+  const c = String(code || "")[0];
+  const sun = `<g stroke="var(--sun)" stroke-width="3" stroke-linecap="round"><circle cx="32" cy="32" r="11" fill="var(--sun)" stroke="none"/>${[0,45,90,135,180,225,270,315].map(a=>{const r=a*Math.PI/180;return `<line x1="${32+17*Math.cos(r)}" y1="${32+17*Math.sin(r)}" x2="${32+23*Math.cos(r)}" y2="${32+23*Math.sin(r)}"/>`}).join("")}</g>`;
+  const cloud = (dx=0,dy=0,f="var(--cloud)") => `<path transform="translate(${dx} ${dy})" fill="${f}" d="M18 44h28a10 10 0 0 0 0-20 13 13 0 0 0-25-2 9 9 0 0 0-3 22z"/>`;
+  let g;
+  if (c === "1") g = sun;
+  else if (c === "2") g = cloud(0,2);
+  else if (c === "3") g = cloud(0,-6) + `<g stroke="var(--rain)" stroke-width="3" stroke-linecap="round"><line x1="24" y1="46" x2="21" y2="54"/><line x1="33" y1="46" x2="30" y2="54"/><line x1="42" y1="46" x2="39" y2="54"/></g>`;
+  else if (c === "4") g = cloud(0,-6) + `<g fill="var(--snow)"><circle cx="23" cy="50" r="3"/><circle cx="33" cy="54" r="3"/><circle cx="43" cy="50" r="3"/></g>`;
+  else g = `<circle cx="32" cy="32" r="14" fill="none" stroke="var(--line)" stroke-width="3"/>`;
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${g}</svg>`;
+}
+
+/* ---------- 天気予報 ---------- */
+async function loadForecast(){
+  const $today = document.getElementById("today"), $week = document.getElementById("week");
+  let fc, ov = null;
+  try {
+    [fc, ov] = await Promise.all([
+      getJSON(`forecast/data/forecast/${CONFIG.officeCode}.json`),
+      getJSON(`forecast/data/overview_forecast/${CONFIG.officeCode}.json`).catch(() => null)
+    ]);
+  } catch(e){
+    const m = "天気予報を取得できませんでした。インターネット接続を確認して「最新にする」を押してください。";
+    $today.innerHTML = errBox(m, e); $week.innerHTML = ""; return;
+  }
+  const short = fc[0], week = fc[1];
+  document.getElementById("meta").textContent =
+    `${short.publishingOffice} ${fmtTime(short.reportDatetime)} 発表`;
+
+  // 3日間の天気
+  const ts0 = short.timeSeries[0];
+  const wa = ts0.areas.find(a => a.area.code === CONFIG.areaCode) || pick(ts0.areas, a => a.area.name === CONFIG.areaName);
+  CONFIG.areaName = wa.area.name; CONFIG.areaCode = wa.area.code;
+  fillSelect("selArea", ts0.areas.map(a => [a.area.code, a.area.name]), CONFIG.areaCode);
+  const days = ts0.timeDefines.map((t,i) => ({
+    key: jst(t).key, iso: t, code: wa.weatherCodes?.[i], text: clean(wa.weathers?.[i]), wind: clean(wa.winds?.[i]), pops: [], hi: null, lo: null
+  }));
+  const byKey = Object.fromEntries(days.map(d => [d.key, d]));
+
+  // 6時間ごとの降水確率
+  const ts1 = short.timeSeries[1];
+  if (ts1){
+    const pa = ts1.areas.find(a => a.area.code === CONFIG.areaCode) || pick(ts1.areas, a => a.area.name === CONFIG.areaName);
+    ts1.timeDefines.forEach((t,i) => { const j = jst(t); const d = byKey[j.key]; if (d) d.pops[Math.floor(j.h/6)] = pa.pops[i]; });
+  }
+  // 気温の地点（選択 → 代表都市 → 先頭の順で決める）
+  const ts2 = short.timeSeries[2];
+  const tAreas = (ts2 || week?.timeSeries?.[1])?.areas || [];
+  const tempList = tAreas.map(a => a.area.name);
+  if (CONFIG.tempAuto || !tempList.includes(CONFIG.tempPoint)) CONFIG.tempPoint = await nearestTempPoint(tAreas);
+  fillSelect("selTemp", tempList.map(n => [n, n]), CONFIG.tempPoint);
+  updateTitle();
+  saveRegion();
+  // 朝の最低（0時）・日中の最高（9時）
+  if (ts2){
+    const ta = pick(ts2.areas, a => a.area.name === CONFIG.tempPoint) ;
+    const tmp = {};
+    ts2.timeDefines.forEach((t,i) => { const j = jst(t); (tmp[j.key] ||= {})[j.h === 0 ? "lo" : "hi"] = ta.temps[i]; });
+    for (const [k,v] of Object.entries(tmp)){
+      if (!byKey[k]) continue;
+      if (v.hi != null) byKey[k].hi = v.hi;
+      if (v.lo != null && v.lo !== v.hi) byKey[k].lo = v.lo; // 同じ値が並ぶ場合は最高気温の重複
+    }
+  }
+  // 週間予報
+  const w0 = week?.timeSeries?.[0], w1 = week?.timeSeries?.[1];
+  const wArea = w0 ? (w0.areas.find(a => a.area.code === CONFIG.areaCode) || pick(w0.areas, a => a.area.name === CONFIG.areaName)) : null;
+  let wTemp = null;
+  if (w1){ const nm = w1.areas.some(a => a.area.name === CONFIG.tempPoint) ? CONFIG.tempPoint : await nearestTempPoint(w1.areas);
+    wTemp = pick(w1.areas, a => a.area.name === nm); }
+  const weekDays = w0 ? w0.timeDefines.map((t,i) => ({
+    iso: t, key: jst(t).key, code: wArea.weatherCodes[i], pop: wArea.pops?.[i], rel: wArea.reliabilities?.[i],
+    hi: wTemp?.tempsMax?.[i], lo: wTemp?.tempsMin?.[i]
+  })) : [];
+  // 短期予報で欠けた気温を週間予報で補う
+  weekDays.forEach(w => { const d = byKey[w.key]; if (d){
+    if (d.hi == null && w.hi) d.hi = w.hi; if (d.lo == null && w.lo) d.lo = w.lo;
+    if (!w.hi && d.hi) w.hi = d.hi; if (!w.lo && d.lo) w.lo = d.lo; } });
+
+  const popBars = pops => `<div class="pops">${["0-6時","6-12時","12-18時","18-24時"].map((lab,i) => {
+    const v = pops[i]; const has = v !== undefined && v !== "";
+    return `<div class="pop">${lab}<b>${has ? esc(v) + "<small>%</small>" : "—"}</b><i><span style="width:${has ? +v : 0}%"></span></i></div>`;}).join("")}</div>`;
+  const tempPair = d => `<div class="temps">
+      <div class="t hi"><span class="tlabel">最高</span>${d.hi != null && d.hi !== "" ? esc(d.hi) : "—"}<small>℃</small></div>
+      <div class="t lo"><span class="tlabel">最低</span>${d.lo != null && d.lo !== "" ? esc(d.lo) : "—"}<small>℃</small></div></div>`;
+
+  const labels = ["きょう","あす","あさって"];
+  const t0 = days[0];
+  let html = `<div class="hero">
+      <div class="icon">${icon(t0.code)}</div>
+      <div>
+        <div class="when">${labels[0]} ${fmtDay(t0.iso)}　${esc(wa.area.name)}の予報／気温は${esc(CONFIG.tempPoint)}</div>
+        <div class="wx">${esc(t0.text)}</div>
+        ${tempPair(t0)}
+        ${popBars(t0.pops)}
+        ${t0.wind ? `<div class="wind">風：${esc(t0.wind)}</div>` : ""}
+        <div class="citytemp" id="cityTemp">${CITY_TEMP}</div>
+      </div></div>
+    <div class="next">${days.slice(1).map((d,i) => `
+      <div class="day"><div class="icon">${icon(d.code)}</div>
+        <div><h3>${labels[i+1]} ${fmtDay(d.iso)}</h3><div class="wxs">${esc(d.text)}</div>${tempPair(d)}</div>
+        ${popBars(d.pops)}</div>`).join("")}</div>`;
+  if (ov && ov.text){
+    html += `<details class="overview"><summary>天気概況（${esc(ov.publishingOffice || "")} ${fmtTime(ov.reportDatetime)}）</summary>
+      ${ov.headlineText ? `<p><b>${esc(clean(ov.headlineText))}</b></p>` : ""}<p>${esc(ov.text)}</p></details>`;
+  }
+  $today.innerHTML = html;
+
+  // 週間
+  if (!weekDays.length){ $week.innerHTML = `<p class="muted">週間予報のデータがありません。</p>`; return; }
+  document.getElementById("weekmeta").textContent = `${wArea.area.name}／気温は${wTemp ? wTemp.area.name : ""}　信頼度 A＞B＞C`;
+  $week.innerHTML = `<div class="week">${weekDays.map(w => { const j = jst(w.iso);
+    return `<div class="wd"><div class="d ${j.wi===0?"sun":j.wi===6?"sat":""}">${j.m}/${j.d}(${j.w})</div>
+      <div class="icon">${icon(w.code)}</div><div class="w">${esc(TELOPS[w.code] || "")}</div>
+      <div class="hl"><span class="hi">${w.hi ? esc(w.hi) : "—"}</span> / <span class="lo">${w.lo ? esc(w.lo) : "—"}</span></div>
+      <div class="p">☂ ${w.pop ? esc(w.pop) + "%" : "—"}</div><div class="r">${w.rel ? "信頼度 " + esc(w.rel) : "&nbsp;"}</div></div>`; }).join("")}</div>`;
+}
+
+/* ---------- 台風 ---------- */
+const CITIES = [
+  ["東京",35.68,139.76],["大阪",34.69,135.50],["福岡",33.59,130.40],["鹿児島",31.56,130.56],["那覇",26.21,127.68],
+  ["石垣",24.34,124.16],["台北",25.03,121.57],["マニラ",14.60,120.98],["上海",31.23,121.47],["ソウル",37.57,126.98],
+  ["札幌",43.06,141.35],["仙台",38.27,140.87],["父島",27.09,142.19],["グアム",13.44,144.79]
+];
+function distKm(a, b){ // a,b = [lat, lon]
+  const R = 6371, r = Math.PI/180;
+  const dLat = (b[0]-a[0])*r, dLon = (b[1]-a[1])*r;
+  const h = Math.sin(dLat/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+
+let TY_NEAR = [];
+async function loadTyphoon(){
+  TY_NEAR = [];
+  const $t = document.getElementById("typhoon");
+  let list;
+  try { list = await getJSON("typhoon/data/targetTc.json"); }
+  catch(e){ $t.innerHTML = errBox("台風情報を取得できませんでした。", e); return; }
+  document.getElementById("tymeta").textContent = `${new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"})} 確認`;
+  if (!list.length){ $t.innerHTML = `<p class="muted">現在、発表中の台風・熱帯低気圧の情報はありません。</p>`; return; }
+
+  const blocks = await Promise.all(list.map(async item => {
+    const tc = item.tropicalCyclone;
+    try {
+      const [fc, spec] = await Promise.all([
+        getJSON(`typhoon/data/${tc}/forecast.json`),
+        getJSON(`typhoon/data/${tc}/specifications.json`).catch(() => null)
+      ]);
+      return renderTyphoon(tc, fc, spec);
+    } catch(e){ return errBox(`${tc} の情報を取得できませんでした。`, e); }
+  }));
+  $t.innerHTML = blocks.join("");
+}
+
+function renderTyphoon(tc, fc, spec){
+  const home = [CONFIG.home.lat, CONFIG.home.lon];
+  const title = fc.find(r => r.part === "title") || {};
+  const parts = fc.filter(r => r.part !== "title");
+  const sp = spec ? spec.filter(r => r.part !== "title") : [];
+  const specFor = h => sp.find(s => s.advancedHours === h) || {};
+  const num = title.typhoonNumber ? +String(title.typhoonNumber).slice(-2) : null;
+  const name = num ? `台風${num}号${title.name?.jp ? "（" + title.name.jp + "）" : ""}` : `熱帯低気圧 ${tc}`;
+  const ana = parts.find(p => p.advancedHours === 0) || parts[0];
+  const a = specFor(0);
+
+  // 各時刻の距離・判定
+  const rows = parts.map(p => {
+    const s = specFor(p.advancedHours);
+    const c = p.center; if (!c) return null;
+    const d = distKm(c, home);
+    const circle = p.probabilityCircle ? p.probabilityCircle.radius/1000 : 0;
+    const storm = s.stormWarning ? Math.max(...s.stormWarning.map(w => w.range?.km || 0)) : 0;
+    return { p, s, c, d, circle, storm, inCircle: circle && d <= circle, inStorm: storm && d <= storm };
+  }).filter(Boolean);
+
+  const nearest = rows.reduce((m,r) => (!m || r.d < m.d) ? r : m, null);
+  const stormHit = rows.find(r => r.inStorm);
+  const circleHit = rows.find(r => r.inCircle);
+  if (nearest) TY_NEAR.push({ name, d: nearest.d, time: nearest.p.validtime.JST,
+    storm: stormHit ? stormHit.p.validtime.JST : null, circle: circleHit ? circleHit.p.validtime.JST : null });
+  let verdict;
+  if (stormHit) verdict = `${fmtTime(stormHit.p.validtime.JST)}の予報で、${CONFIG.home.name}が暴風警戒域に入っています。最新の警報に注意してください。`;
+  else if (circleHit) verdict = `${fmtTime(circleHit.p.validtime.JST)}の予報円が${CONFIG.home.name}にかかっています。`;
+  else verdict = `発表中の予報期間内では、${CONFIG.home.name}は予報円・暴風警戒域の外です（最接近は${fmtTime(nearest.p.validtime.JST)}ごろ、約${Math.round(nearest.d/10)*10}km）。`;
+
+  const nowLine = a.pressure ? `${esc(a.location || "")}を${esc(a.course || "")}へ${a.speed?.["km/h"] ? esc(a.speed["km/h"]) + "km/h" : esc(a.speed?.note?.jp || "")}・中心気圧${esc(a.pressure)}hPa・最大風速${esc(a.maximumWind?.sustained?.["m/s"] || "—")}m/s（最大瞬間${esc(a.maximumWind?.gust?.["m/s"] || "—")}m/s）${a.intensity && a.intensity !== "-" ? "・" + esc(a.intensity) : ""}${a.scale && a.scale !== "-" ? "・" + esc(a.scale) : ""}` : "";
+
+  const table = `<div class="tablewrap"><table>
+    <thead><tr><th>日時</th><th>位置</th><th>気圧</th><th>最大風速</th><th>強さ</th><th>${esc(CONFIG.home.name)}まで</th><th>判定</th></tr></thead>
+    <tbody>${rows.map(r => `<tr>
+      <td>${fmtTime(r.p.validtime.JST)}${r.p.advancedHours ? "" : "（実況）"}</td>
+      <td>${esc(r.s.location || "")}</td>
+      <td class="n">${esc(r.s.pressure || "—")}</td>
+      <td class="n">${esc(r.s.maximumWind?.sustained?.["m/s"] || "—")}</td>
+      <td>${r.s.intensity && r.s.intensity !== "-" ? esc(r.s.intensity) : ""}</td>
+      <td class="n">${Math.round(r.d)}km</td>
+      <td class="${r.inStorm || r.inCircle ? "hit" : ""}">${r.inStorm ? "暴風警戒域内" : r.inCircle ? "予報円内" : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+
+  return `<article class="ty">
+    <h3>${esc(name)}</h3>
+    <div class="now">${nowLine}<br><span class="muted">${title.issue ? fmtTime(title.issue.JST) + " 発表" : ""}</span></div>
+    <p class="verdict">${esc(verdict)}</p>
+    <div class="tygrid">
+      <div class="mapbox">${drawMap(ana, rows)}
+        <div class="legend"><span class="lg-track">経路（点線は予報）</span><span class="lg-circle">予報円</span><span class="lg-storm">暴風警戒域</span><span class="lg-gale">強風域（実況）</span></div>
+        <p class="muted">距離と判定は、予報円の中心と半径から計算した目安です。地図：Natural Earth（簡略化）。</p>
+      </div>
+      <div>${table}</div>
+    </div></article>`;
+}
+
+function drawMap(ana, rows){
+  const home = [CONFIG.home.lat, CONFIG.home.lon];
+  const pts = [home];
+  const past = [...(ana?.track?.preTyphoon || []), ...(ana?.track?.typhoon || [])];
+  past.forEach(p => pts.push(p));
+  rows.forEach(r => { const rad = Math.max(r.circle, r.storm)/111; pts.push([r.c[0]+rad, r.c[1]+rad], [r.c[0]-rad, r.c[1]-rad]); });
+  let latMin = Math.min(...pts.map(p=>p[0]))-2, latMax = Math.max(...pts.map(p=>p[0]))+2;
+  let lonMin = Math.min(...pts.map(p=>p[1]))-2, lonMax = Math.max(...pts.map(p=>p[1]))+2;
+  if (lonMax - lonMin < 24){ const c = (lonMax+lonMin)/2; lonMin = c-12; lonMax = c+12; }
+  if (latMax - latMin < 18){ const c = (latMax+latMin)/2; latMin = c-9; latMax = c+9; }
+  const cosm = Math.cos((latMin+latMax)/2*Math.PI/180);
+  const W = 380, k = W / ((lonMax-lonMin)*cosm);
+  const H = Math.round((latMax-latMin)*k);
+  const X = lon => ((lon-lonMin)*cosm*k).toFixed(1), Y = lat => ((latMax-lat)*k).toFixed(1);
+  const R = km => (km/111.2*k).toFixed(1);
+  let s = `<svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="台風の経路図">`;
+  // 陸地（Natural Earth 1:50m を簡略化）
+  s += `<path fill="var(--land)" stroke="var(--coast)" stroke-width=".6" stroke-linejoin="round" d="${LAND.map(r => {
+    let d = ""; for (let i = 0; i < r.length; i += 2) d += (i ? "L" : "M") + X(r[i]/100) + " " + Y(r[i+1]/100);
+    return d + "Z"; }).join("")}"/>`;
+  // 経緯線
+  for (let la = Math.ceil(latMin/5)*5; la <= latMax; la += 5) s += `<line x1="0" x2="${W}" y1="${Y(la)}" y2="${Y(la)}" stroke="var(--line)"/><text x="4" y="${+Y(la)-3}">${la}°N</text>`;
+  for (let lo = Math.ceil(lonMin/5)*5; lo <= lonMax; lo += 5) s += `<line y1="0" y2="${H}" x1="${X(lo)}" x2="${X(lo)}" stroke="var(--line)"/><text x="${+X(lo)+3}" y="${H-4}">${lo}°E</text>`;
+  // 暴風警戒域 → 予報円
+  rows.forEach(r => { if (r.storm) s += `<circle cx="${X(r.c[1])}" cy="${Y(r.c[0])}" r="${R(r.storm)}" fill="var(--ty-soft)" stroke="var(--ty)" stroke-width="1" opacity=".9"/>`; });
+  rows.forEach(r => { if (r.circle) s += `<circle cx="${X(r.c[1])}" cy="${Y(r.c[0])}" r="${R(r.circle)}" fill="none" stroke="var(--ink)" stroke-dasharray="4 3" stroke-width="1"/>`; });
+  // 実況の強風域
+  if (ana?.galeWarningArea?.center) { const g = ana.galeWarningArea;
+    s += `<circle cx="${X(g.center[1])}" cy="${Y(g.center[0])}" r="${R(g.radius/1000)}" fill="none" stroke="var(--gale)" stroke-width="2"/>`; }
+  // 経路
+  if (past.length > 1) s += `<polyline fill="none" stroke="var(--ty)" stroke-width="2.5" points="${past.map(p=>X(p[1])+","+Y(p[0])).join(" ")}"/>`;
+  if (rows.length > 1) s += `<polyline fill="none" stroke="var(--ty)" stroke-width="2" stroke-dasharray="6 4" points="${rows.map(r=>X(r.c[1])+","+Y(r.c[0])).join(" ")}"/>`;
+  rows.forEach(r => { const j = jst(r.p.validtime.JST);
+    s += `<circle cx="${X(r.c[1])}" cy="${Y(r.c[0])}" r="${r.p.advancedHours ? 3 : 5}" fill="var(--ty)"/>`;
+    if (r.p.advancedHours >= 24 || !r.p.advancedHours) s += `<text x="${+X(r.c[1])+7}" y="${+Y(r.c[0])+4}" style="fill:var(--ty)">${j.d}日${j.h}時</text>`; });
+  // 都市
+  CITIES.forEach(([n,la,lo]) => { if (la<latMin||la>latMax||lo<lonMin||lo>lonMax) return;
+    const edge = +X(lo) > W - 50;
+    s += `<circle cx="${X(lo)}" cy="${Y(la)}" r="2.5" fill="var(--sub)"/><text class="city" x="${+X(lo)+(edge?-5:5)}" y="${+Y(la)-4}"${edge?' text-anchor="end"':""}>${n}</text>`; });
+  s += `<circle cx="${X(home[1])}" cy="${Y(home[0])}" r="5" fill="var(--hot)" stroke="var(--card)" stroke-width="2"/><text class="home" x="${+X(home[1])+8}" y="${+Y(home[0])-6}">${esc(CONFIG.home.name)}</text>`;
+  return s + `</svg>`;
+}
+
+/* ---------- 天気図 ---------- */
+let mapList = null, mapKind = "now", mapRegion = "near";
+async function loadMaps(){
+  try { mapList = await getJSON("weather_map/data/list.json"); showMap(); }
+  catch(e){ document.getElementById("chart").innerHTML = errBox("天気図の一覧を取得できませんでした。", e); }
+}
+function showMap(){
+  const $c = document.getElementById("chart");
+  const arr = mapList?.[mapRegion]?.[mapKind];
+  if (!arr || !arr.length){ $c.innerHTML = `<p class="muted">この種類の天気図はいま公開されていません。</p>`; return; }
+  const file = arr[arr.length-1];
+  const m = file.match(/_Z__C_\d+_(\d{4})(\d{2})(\d{2})(\d{2})/);
+  let label = "";
+  if (m){ const utc = new Date(Date.UTC(+m[1], +m[2]-1, +m[3], +m[4])); const base = utc.toISOString();
+    const add = mapKind === "ft24" ? 24 : mapKind === "ft48" ? 48 : 0;
+    const valid = new Date(utc.getTime() + add*3600e3).toISOString();
+    label = add ? `${fmtTime(base)}を起点にした ${fmtTime(valid)} の予想` : `${fmtTime(base)} の実況`; }
+  document.getElementById("mapmeta").textContent = label;
+  $c.innerHTML = `<img src="${BASE}weather_map/data/png/${encodeURIComponent(file)}" alt="気象庁の天気図 ${esc(label)}">`;
+}
+document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => {
+  if (b.dataset.r){ mapRegion = mapRegion === "near" ? "asia" : "near"; b.setAttribute("aria-pressed", mapRegion === "asia"); }
+  else { mapKind = b.dataset.k; document.querySelectorAll(".tab[data-k]").forEach(x => x.setAttribute("aria-pressed", x === b)); }
+  if (mapList) showMap();
+}));
+
+/* ---------- 天気と体調（気象病の目安） ----------
+   気圧・気温・湿度の予測は Open-Meteo（無料・登録不要）から取得。
+   判定の目安（医学的な基準ではなく、一般的に言われる傾向をもとにした目安です）
+     気圧：3時間で 2hPa 以上の低下 → 注意、4hPa 以上 → 警戒
+           24時間で 6hPa 以上の低下 → 注意、10hPa 以上 → 警戒
+     寒暖差：前日との最高気温の差 5℃以上 → 注意、8℃以上 → 警戒／1日の気温差 10℃以上 → 注意
+     湿度：1日の平均湿度 85%以上 → 注意
+   ここの数値を変えると、ご自身の体感に合わせて調整できます。 */
+const HEALTH_RULES = { drop3:[2,4], drop24:[6,10], dayDiff:[5,8], range:10, humid:85 };
+const LV = ["影響は少なめ","注意","警戒"];
+
+/* Open-Meteo の1時間ごとの予測（体調コーナーと1時間予報で共用） */
+let OM = null, CITY_TEMP = "";
+function fetchOM(){
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${CONFIG.home.lat}&longitude=${CONFIG.home.lon}`
+    + `&hourly=pressure_msl,temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,wind_gusts_10m,snowfall,cape`
+    + `&past_days=2&forecast_days=4&timezone=Asia%2FTokyo&wind_speed_unit=ms`;
+  CITY_TEMP = "";
+  const key = "kanamin-om-" + CONFIG.home.lat + "," + CONFIG.home.lon;
+  const once = () => fetchT(url, { cache: "no-store" }, 15000).then(r => {
+    if (!r.ok) throw new Error(r.status === 429 ? "アクセスが集中しています（429）" : r.status + " Open-Meteo"); return r.json(); });
+  OM = once()
+    .catch(() => new Promise(res => setTimeout(res, 3000)).then(once))   // 1回だけやり直す
+    .then(d => { if (!d?.hourly?.time) throw new Error("データの形式が想定と違います");
+      try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), d })); } catch(e){} return d; })
+    .catch(e => { // 取れないときは、6時間以内に取得した前回のデータを使う
+      let c = null; try { c = JSON.parse(localStorage.getItem(key) || "null"); } catch(_){}
+      if (c && Date.now() - c.at < 6*3600e3){ c.d.stale = c.at; c.d.err = e.message; return c.d; }
+      throw e; });
+  OM.catch(() => {});
+  return OM;
+}
+
+/* ---------- 1時間ごとの予報（48時間） ---------- */
+// 天気コード（WMO）→ 日本語と、アイコン用の分類（1晴 2曇 3雨 4雪）
+function wmo(c){
+  if (c === 0) return ["快晴","1"]; if (c === 1) return ["晴れ","1"]; if (c === 2) return ["晴れ時々くもり","1"];
+  if (c === 3) return ["くもり","2"]; if (c === 45 || c === 48) return ["霧","2"];
+  if (c >= 51 && c <= 57) return ["霧雨","3"]; if (c >= 61 && c <= 67) return [c >= 65 ? "強い雨" : "雨","3"];
+  if (c >= 71 && c <= 77) return ["雪","4"]; if (c >= 80 && c <= 82) return [c === 82 ? "激しいにわか雨" : "にわか雨","3"];
+  if (c === 85 || c === 86) return ["にわか雪","4"]; if (c >= 95) return ["雷雨","3"];
+  return ["",""];
+}
+const DIR16 = ["北","北北東","北東","東北東","東","東南東","南東","南南東","南","南南西","南西","西南西","西","西北西","北西","北北西"];
+/* 紫外線の強さ（気象庁・環境省の区分）と対策の目安 */
+function uvLevel(v){
+  if (v < 3)  return [0,"弱い","安心して戸外で過ごせます"];
+  if (v < 6)  return [1,"中程度","日中はできるだけ日陰を利用。帽子・日焼け止めを"];
+  if (v < 8)  return [2,"強い","日中はできるだけ日陰を利用。帽子・日焼け止め・袖のある服を"];
+  if (v < 11) return [3,"非常に強い","日中の外出はできるだけ控えましょう"];
+  return [4,"極端に強い","日中の外出はできるだけ控えましょう"];
+}
+function uvSummary(H){
+  const tk = todayKey();
+  const keys = [tk, jst(new Date(Date.now() + 864e5).toISOString()).key];
+  return `<div class="uvsum">${keys.map((k,n) => {
+    const ix = H.time.map((t,i) => t.slice(0,10) === k ? i : -1).filter(i => i >= 0 && H.uv_index?.[i] != null);
+    if (!ix.length) return "";
+    const top = ix.reduce((m,i) => H.uv_index[i] > H.uv_index[m] ? i : m, ix[0]);
+    const v = H.uv_index[top], L = uvLevel(v);
+    const strong = ix.filter(i => H.uv_index[i] >= 3).map(i => +H.time[i].slice(11,13));
+    const span = strong.length ? `　${strong[0]}時〜${strong[strong.length-1]+1}時は3以上` : "";
+    return `<div class="uvd"><div class="num uv${L[0]}">${Math.round(v)}</div>
+      <div class="k">${n ? "あす" : "きょう"}の紫外線（最大・${+H.time[top].slice(11,13)}時ごろ）</div>
+      <div class="lvl">${L[1]}<span class="muted">${span}</span></div>
+      <div class="adv">${L[2]}</div></div>`; }).join("")}</div>`;
+}
+
+function retryHourly(){
+  document.getElementById("hourly").innerHTML = `<p class="muted">再取得中…</p>`;
+  fetchOM(); loadHourly(); loadHealth(Promise.resolve()); loadAlerts(Promise.resolve());
+}
+async function loadHourly(){
+  const $h = document.getElementById("hourly");
+  let data;
+  try { data = await OM; }
+  catch(e){ $h.innerHTML = errBox("1時間ごとの予報を取得できませんでした。しばらくして「最新にする」を押してください。", e)
+    + `<p><button type="button" onclick="retryHourly()">1時間ごとの予報だけ再取得</button></p>`; return; }
+  const H = data.hourly, now = Date.now();
+  let i0 = H.time.findIndex(t => Date.parse(t + ":00+09:00") > now) - 1; if (i0 < 0) i0 = 0;
+  const idx = Array.from({length:48}, (_,n) => i0 + n).filter(i => i < H.time.length);
+  const CW = 50, n = idx.length;
+  const cell = (i, k, inner, extra="") => { const h = +H.time[i].slice(11,13);
+    return `<div class="c${h === 0 && k ? " d0" : ""}${k === 0 ? " now" : ""}${extra}">${inner}</div>`; };
+  const row = (cls, label, fn) => `<div class="hrow ${cls}"><div class="lab">${label}</div>${idx.map((i,k) => fn(i,k)).join("")}</div>`;
+  // 日付の行
+  const dates = `<div class="hrow dates"><div class="lab"></div>${idx.map((i,k) => { const h = +H.time[i].slice(11,13);
+    const j = jst(H.time[i] + ":00+09:00");
+    const show = k === 0 || h === 0;
+    return `<div class="c${h === 0 && k ? " d0" : ""}${show && j.wi === 0 ? " sun" : show && j.wi === 6 ? " sat" : ""}">${show ? `${j.m}/${j.d}(${j.w})` : ""}</div>`; }).join("")}</div>`;
+  // 気温の折れ線
+  const tps = idx.map(i => H.temperature_2m[i]).filter(v => v != null);
+  const tmin = Math.min(...tps), tmax = Math.max(...tps), TH = 86;
+  const ty = v => 22 + (tmax === tmin ? 0.5 : (tmax - v)/(tmax - tmin)) * (TH - 34);
+  const tx = k => k*CW + CW/2;
+  const pts = idx.map((i,k) => H.temperature_2m[i] == null ? null : [tx(k), ty(H.temperature_2m[i])]);
+  const line = pts.filter(Boolean).map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  const tsvg = `<svg width="${n*CW}" height="${TH}" viewBox="0 0 ${n*CW} ${TH}">
+    <rect x="0" y="0" width="${CW}" height="${TH}" fill="var(--ty-soft)"/>
+    ${idx.map((i,k) => +H.time[i].slice(11,13) === 0 && k ? `<line x1="${k*CW}" x2="${k*CW}" y1="0" y2="${TH}" stroke="var(--sub)" stroke-dasharray="2 3"/>` : "").join("")}
+    <polyline fill="none" stroke="var(--hot)" stroke-width="2" points="${line}"/>
+    ${pts.map((p,k) => p ? `<circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="var(--hot)"/><text x="${p[0]}" y="${p[1]-7}" text-anchor="middle">${Math.round(H.temperature_2m[idx[k]])}°</text>` : "").join("")}</svg>`;
+  const maxmm = Math.max(1, ...idx.map(i => H.precipitation[i] || 0));
+  const html = (H.uv_index ? uvSummary(H) : "") + `<div class="hscroll" style="--cw:${CW}px">
+    ${dates}
+    ${row("time","時刻",(i,k) => cell(i,k, k === 0 ? "いま" : +H.time[i].slice(11,13), k === 0 ? " now" : ""))}
+    ${row("ic","天気",(i,k) => { const w = wmo(H.weather_code[i]); return cell(i,k, `<span title="${esc(w[0])}">${icon(w[1] + "00")}</span>`); })}
+    <div class="hrow tmp"><div class="lab">気温<br>℃</div>${tsvg}</div>
+    ${row("hpop","降水<br>確率",(i,k) => { const v = H.precipitation_probability?.[i]; return cell(i,k, v == null ? "—" : v + "%", v >= 50 ? " hi" : ""); })}
+    ${row("mm","降水量<br>mm",(i,k) => { const v = H.precipitation?.[i] || 0;
+      return cell(i,k, (v >= 0.1 ? `<span>${v >= 10 ? Math.round(v) : v.toFixed(1)}</span>` : "") + `<i style="height:${Math.min(20, v/maxmm*20)}px"></i>`); })}
+    ${row("hwind","風<br>m/s",(i,k) => { const d = H.wind_direction_10m?.[i], s = H.wind_speed_10m?.[i];
+      if (d == null || s == null) return cell(i,k,"—");
+      return cell(i,k, `<svg viewBox="0 0 16 16" style="transform:rotate(${d + 180}deg)" aria-label="${DIR16[Math.round(d/22.5) % 16]}の風"><path d="M8 1l4 9H9v5H7v-5H4z" fill="var(--ink)"/></svg><b>${Math.round(s)}</b>`); })}
+    ${H.uv_index ? row("huv","紫外線<br>UV",(i,k) => { const v = H.uv_index[i];
+      if (v == null) return cell(i,k,"—");
+      const r = Math.round(v);
+      return cell(i,k, r < 1 ? `<span class="z">0</span>` : `<span class="uv${uvLevel(v)[0]}">${r}</span>`); }) : ""}
+  </div>
+  ${data.stale ? `<p class="err" style="margin-top:8px">最新の取得に失敗したため、${new Date(data.stale).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"})}に取得したデータを表示しています（${esc(data.err)}）。</p>` : ""}
+  <p class="hnote">横にスクロールできます。矢印は風の吹いていく向きです。紫外線はUVインデックス（3以上で対策をおすすめ）。データ：Open-Meteo（数値予報モデルによる予測。気象庁の発表とは異なる場合があります）。</p>`;
+  document.getElementById("hourmeta").textContent = `${CONFIG.home.name}付近・48時間`;
+  // 選んだ市区町村付近のきょうの最高・最低（予測モデル）
+  const tk = todayKey(), tt = H.time.map((t,i) => t.slice(0,10) === tk ? H.temperature_2m[i] : null).filter(v => v != null);
+  if (tt.length){
+    CITY_TEMP = `${esc(CONFIG.home.name)}付近のきょう（予測モデル）：最高 <b class="hi">${Math.round(Math.max(...tt))}℃</b>・最低 <b class="lo">${Math.round(Math.min(...tt))}℃</b>`;
+    const el = document.getElementById("cityTemp"); if (el) el.innerHTML = CITY_TEMP;
+  }
+  $h.innerHTML = html;
+}
+
+async function loadHealth(tyPromise){
+  const $h = document.getElementById("health");
+  let data;
+  try { data = await OM; }
+  catch(e){ $h.innerHTML = errBox("気圧の予測を取得できませんでした。しばらくして「最新にする」を押してください。", e); return; }
+  await tyPromise; // 台風の情報がそろってから表示
+
+  const H = data.hourly;
+  const hrs = H.time.map((t,i) => ({ t, ms: Date.parse(t + ":00+09:00"), key: t.slice(0,10), h: +t.slice(11,13),
+    p: H.pressure_msl[i], tp: H.temperature_2m[i], rh: H.relative_humidity_2m[i] }));
+  const now = Date.now();
+  let nowIdx = hrs.findIndex(x => x.ms > now) - 1; if (nowIdx < 0) nowIdx = 0;
+  const drop = (i, n) => (i >= n && hrs[i].p != null && hrs[i-n].p != null) ? hrs[i-n].p - hrs[i].p : 0;
+  hrs.forEach((x,i) => { x.d3 = drop(i,3); x.d24 = drop(i,24); });
+
+  // 日ごとの判定
+  const keys = [...new Set(hrs.map(x => x.key))];
+  const daily = keys.map(k => {
+    const xs = hrs.filter(x => x.key === k);
+    const tps = xs.map(x => x.tp).filter(v => v != null), rhs = xs.map(x => x.rh).filter(v => v != null);
+    return { key:k, xs, max: Math.max(...tps), min: Math.min(...tps), rh: rhs.reduce((a,b)=>a+b,0)/(rhs.length||1),
+      d3: Math.max(...xs.map(x => x.d3)), d24: Math.max(...xs.map(x => x.d24)) };
+  });
+  const tk = todayKey();
+  const start = daily.findIndex(d => d.key === tk);
+  const R = HEALTH_RULES;
+  const judge = (d, prev) => {
+    const why = []; let lv = 0;
+    const up = (l, msg) => { lv = Math.max(lv, l); why.push({ l, msg }); };
+    if (d.d3 >= R.drop3[1]) up(2, `気圧が3時間で約${d.d3.toFixed(1)}hPa下がる時間帯があります`);
+    else if (d.d3 >= R.drop3[0]) up(1, `気圧が3時間で約${d.d3.toFixed(1)}hPa下がる時間帯があります`);
+    if (d.d24 >= R.drop24[1]) up(2, `気圧が24時間で約${d.d24.toFixed(0)}hPa下がります`);
+    else if (d.d24 >= R.drop24[0]) up(1, `気圧が24時間で約${d.d24.toFixed(0)}hPa下がります`);
+    if (prev){ const dd = d.max - prev.max;
+      if (Math.abs(dd) >= R.dayDiff[1]) up(2, `最高気温が前日より${Math.abs(dd).toFixed(0)}℃${dd > 0 ? "高く" : "低く"}なります`);
+      else if (Math.abs(dd) >= R.dayDiff[0]) up(1, `最高気温が前日より${Math.abs(dd).toFixed(0)}℃${dd > 0 ? "高く" : "低く"}なります`); }
+    if (d.max - d.min >= R.range) up(1, `1日の気温差が約${(d.max - d.min).toFixed(0)}℃あります`);
+    if (d.rh >= R.humid) up(1, `湿度が高く（平均${d.rh.toFixed(0)}%）、蒸し暑さやだるさを感じやすい日です`);
+    // 気圧が大きく下がる時間帯
+    const peak = d.xs.filter(x => x.d3 >= R.drop3[0]).map(x => x.h);
+    const when = peak.length ? `特に${peak[0]}時〜${Math.min(peak[peak.length-1]+1,24)}時ごろ` : "";
+    return { lv, why: why.sort((a,b) => b.l - a.l), when };
+  };
+  const labels = ["きょう","あす","あさって"];
+  const days = [0,1,2].map(n => daily[start+n] ? { d: daily[start+n], j: judge(daily[start+n], daily[start+n-1]), label: labels[n] } : null).filter(Boolean);
+
+  let html = `<div class="hl-days">${days.map(x => `<div class="hday lv${x.j.lv}">
+      <h3>${x.label} ${fmtDay(x.d.key + "T12:00:00+09:00")}</h3>
+      <div class="lv">${LV[x.j.lv]}</div>
+      <ul>${x.j.why.length ? x.j.why.map(w => `<li>${esc(w.msg)}</li>`).join("") : "<li>大きな気圧の変化や寒暖差は予想されていません</li>"}
+      ${x.j.when ? `<li>${esc(x.j.when)}に気圧が下がる見込みです</li>` : ""}</ul></div>`).join("")}</div>`;
+
+  // 台風が近づく場合
+  const near = TY_NEAR.filter(t => t.d < 1500).sort((a,b) => a.d - b.d)[0];
+  if (near) html += `<div class="tynote">${esc(near.name)}が${fmtTime(near.time)}ごろ${esc(CONFIG.home.name)}から約${Math.round(near.d/10)*10}kmまで近づく予報です。台風が近づくと気圧が大きく下がることがあるので、早めに予定や体調を整えておくと安心です。</div>`;
+
+  html += `<div class="pchart">${drawPressure(hrs, nowIdx)}</div>`;
+  html += `<details class="care"><summary>体調を崩しやすい日の過ごし方（一般的な目安）</summary><ul>
+      <li>睡眠をしっかりとり、無理な予定は気圧が下がる前後を避けて組む</li>
+      <li>こまめに水分をとり、体を冷やしすぎない（冷房・薄着に注意）</li>
+      <li>軽い散歩やストレッチで体を動かし、首や肩のこりをほぐす</li>
+      <li>いつも使っている薬がある場合は、医師・薬剤師の指示どおりに備えておく</li>
+      <li>症状が強い、いつもと違う、長く続くときは医療機関に相談する</li></ul>
+      <p class="muted">この判定は気象データからの目安で、医学的な診断ではありません。感じ方には個人差があります。</p></details>`;
+  document.getElementById("healthmeta").textContent = `${CONFIG.home.name}付近の予測から判定`;
+  const top = Math.max(...days.slice(0,2).map(x => x.j.lv));
+  const dot = document.getElementById("healthDot"); dot.hidden = top === 0; dot.className = "dot" + (top === 1 ? " lv1" : "");
+  $h.innerHTML = html;
+}
+
+function drawPressure(hrs, nowIdx){
+  const a = Math.max(0, nowIdx - 24), b = Math.min(hrs.length - 1, nowIdx + 72);
+  const xs = hrs.slice(a, b + 1).filter(x => x.p != null);
+  if (xs.length < 2) return `<p class="muted">気圧のデータが不足しています。</p>`;
+  const W = 380, Hh = 200, L = 36, Rr = 6, T = 18, B = 26;
+  const ps = xs.map(x => x.p); let lo = Math.floor(Math.min(...ps)) - 1, hi = Math.ceil(Math.max(...ps)) + 1;
+  if (hi - lo < 8){ const c = (hi + lo)/2; lo = Math.floor(c - 4); hi = Math.ceil(c + 4); }
+  const X = i => L + (i/(xs.length-1))*(W-L-Rr), Y = p => T + (hi-p)/(hi-lo)*(Hh-T-B);
+  let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="気圧の推移">`;
+  // 気圧が下がる時間帯の帯
+  xs.forEach((x,i) => { if (x.d3 >= HEALTH_RULES.drop3[0]) {
+    const col = x.d3 >= HEALTH_RULES.drop3[1] ? "var(--lv2)" : "var(--lv1)";
+    s += `<rect x="${X(i)-(W-L-Rr)/(xs.length-1)/2}" y="${T}" width="${(W-L-Rr)/(xs.length-1)}" height="${Hh-T-B}" fill="${col}" opacity=".22"/>`; } });
+  // 目盛り
+  for (let p = Math.ceil(lo/2)*2; p <= hi; p += 2) s += `<line x1="${L}" x2="${W-Rr}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(p)+4}" text-anchor="end">${p}</text>`;
+  xs.forEach((x,i) => { if (x.h === 0){ const j = jst(x.t + ":00+09:00");
+    s += `<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${Hh-B}" stroke="var(--sub)" stroke-dasharray="2 3"/><text x="${X(i)+4}" y="${Hh-8}">${j.m}/${j.d}(${j.w})</text>`; } });
+  s += `<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${xs.map((x,i) => X(i).toFixed(1)+","+Y(x.p).toFixed(1)).join(" ")}"/>`;
+  const ni = xs.findIndex(x => x === hrs[nowIdx]);
+  if (ni >= 0) s += `<line x1="${X(ni)}" x2="${X(ni)}" y1="${T-6}" y2="${Hh-B}" stroke="var(--ty)" stroke-width="1.5"/><circle cx="${X(ni)}" cy="${Y(xs[ni].p)}" r="4" fill="var(--ty)"/><text x="${X(ni)+6}" y="${T-2}" style="fill:var(--ty)">いま ${xs[ni].p.toFixed(0)}hPa</text>`;
+  s += `<text x="${L}" y="11">hPa（海面気圧）</text></svg>`;
+  s += `<div class="legend"><span style="--c:var(--lv1)" class="lg-hl1">3時間で2hPa以上下がる</span><span class="lg-hl2">4hPa以上下がる</span></div>`;
+  return s;
+}
+
+/* ---------- 異変チェック（いつもと違う気象） ----------
+   今後48時間の予測（Open-Meteo）と台風情報（気象庁）から、注意したい現象を拾い出します。
+   基準は気象庁の用語（雨の強さ・風の強さ・猛暑日など）をもとにした目安です。 */
+const ALERT_RULES = {
+  rain1h:[10,30],      // 1時間の雨量 mm：やや強い雨 10以上→注意、激しい雨 30以上→警戒
+  rain24:[50,100],     // 24時間の雨量 mm
+  gust:[20,25],        // 最大瞬間風速 m/s
+  wind:[15,20],        // 平均風速 m/s：強い風 15以上、非常に強い風 20以上
+  bombDrop:12,         // 24時間の気圧低下 hPa（強い風と重なったら急発達する低気圧として扱う）
+  snow48:[5,20],       // 48時間の降雪量 cm
+  hot:[33,35],         // 最高気温 ℃（35以上は猛暑日）
+  cold:[0,-5],         // 最低気温 ℃
+  cape:1000            // 大気の不安定さ（CAPE J/kg）
+};
+const AICON = {
+  rain:`<path d="M7 14a5 5 0 1 1 9.7-1.7A3.5 3.5 0 0 1 17 19H8a4 4 0 0 1-1-5z"/><path d="M9 21l1-2M13 21l1-2"/>`,
+  thunder:`<path d="M13 2L5 13h6l-1 9 8-11h-6z"/>`,
+  wind:`<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>`,
+  bomb:`<circle cx="12" cy="12" r="8"/><path d="M12 12l5-3M12 4v2M20 12h-2M12 20v-2M4 12h2"/>`,
+  snow:`<path d="M12 2v20M3 7l18 10M21 7L3 17"/>`,
+  hot:`<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>`,
+  cold:`<path d="M12 3v12M9 6h6"/><circle cx="12" cy="18" r="3"/>`,
+  ty:`<circle cx="12" cy="12" r="3"/><path d="M12 3a9 9 0 0 1 8 5M12 21a9 9 0 0 1-8-5M4 8a9 9 0 0 1 8-5M20 16a9 9 0 0 1-8 5"/>`
+};
+const SEASONS = {
+  winter:{ m:[12,1,2], items:["大雪・路面の凍結","急発達する低気圧（いわゆる爆弾低気圧）による暴風・高波","強い冷え込み"] },
+  spring:{ m:[3,4,5], items:["春の嵐（急発達する低気圧）による強風","急な寒暖差","黄砂・乾燥による火災"] },
+  rainy: { m:[6,7], items:["梅雨前線による大雨・線状降水帯","蒸し暑さ","雷・突風"] },
+  summer:{ m:[8,9], items:["ゲリラ豪雨・雷・突風","台風","猛暑・熱中症"] },
+  autumn:{ m:[10,11], items:["台風（10月ごろまで）","秋雨前線による大雨","朝晩の冷え込みと寒暖差"] }
+};
+
+async function loadAlerts(tyPromise){
+  const $a = document.getElementById("alerts");
+  // 気象庁へのリンク（選んだ地域）
+  document.getElementById("jmaLinks").innerHTML = [
+    [`https://www.jma.go.jp/bosai/warning/#area_type=offices&area_code=${CONFIG.officeCode}`, "警報・注意報"],
+    ["https://www.jma.go.jp/bosai/nowc/", "雨雲の動き"],
+    ["https://www.jma.go.jp/bosai/risk/", "キキクル（危険度分布）"]
+  ].map(([u,l]) => `<a href="${u}" target="_blank" rel="noopener">${l}</a>`).join("");
+  // 季節の注目
+  const mon = jst(new Date().toISOString()).m;
+  const s = Object.values(SEASONS).find(x => x.m.includes(mon));
+  document.getElementById("season").innerHTML = s ? `<div class="season"><b>${mon}月ごろに注意したい現象</b><ul>${s.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>` : "";
+
+  let data;
+  try { data = await OM; }
+  catch(e){ $a.innerHTML = errBox("予測データを取得できませんでした。下のリンクから気象庁の情報を確認してください。", e); data = null; }
+  await tyPromise;
+  const A = ALERT_RULES, list = [];
+  const add = (o) => list.push(o);
+  const hm = i => fmtTime(data.hourly.time[i] + ":00+09:00");
+
+  // 台風
+  TY_NEAR.forEach(t => {
+    if (t.storm) add({ lv:2, cls:"ty", ic:"ty", title:`${t.name}・暴風のおそれ`, when:`${fmtTime(t.storm)}の予報で暴風警戒域`, fact:`${CONFIG.home.name}が暴風警戒域に入る予報です。`, what:"暴風警戒域は、台風の中心が予報円内に進んだとき、暴風（平均風速25m/s以上）になるおそれがある範囲です。", todo:["飛ばされやすい物を片付ける","停電・断水に備えて水・電池・充電を","最新の警報と避難情報を確認"] });
+    else if (t.circle || t.d < 800) add({ lv:1, cls:"ty", ic:"ty", title:`${t.name}が接近`, when:`最接近は${fmtTime(t.time)}ごろ（約${Math.round(t.d/10)*10}km）`, fact: t.circle ? `予報円が${CONFIG.home.name}にかかっています。` : `${CONFIG.home.name}から約${Math.round(t.d/10)*10}kmまで近づく予報です。`, what:"台風は中心から離れていても、前線を刺激して大雨になることがあります。", todo:["週末や移動の予定を早めに見直す","非常用品を点検する"] });
+  });
+
+  if (data){
+    const H = data.hourly, now = Date.now();
+    let i0 = H.time.findIndex(t => Date.parse(t + ":00+09:00") > now) - 1; if (i0 < 0) i0 = 0;
+    const ix = Array.from({length:48}, (_,n) => i0 + n).filter(i => i < H.time.length);
+    const maxBy = key => ix.reduce((m,i) => (H[key]?.[i] ?? -Infinity) > (H[key]?.[m] ?? -Infinity) ? i : m, ix[0]);
+    const sum = (key, from, n) => { let s = 0; for (let k = from; k < from + n && k < ix.length; k++) s += H[key]?.[ix[k]] || 0; return s; };
+
+    // 大雨・ゲリラ豪雨
+    const ir = maxBy("precipitation"), r1 = H.precipitation?.[ir] || 0;
+    let r24 = 0, r24at = 0; for (let k = 0; k + 24 <= ix.length; k++){ const v = sum("precipitation", k, 24); if (v > r24){ r24 = v; r24at = k; } }
+    const unstable = ix.some(i => (H.cape?.[i] || 0) >= A.cape && (H.precipitation_probability?.[i] || 0) >= 40);
+    if (r1 >= A.rain1h[0] || r24 >= A.rain24[0]){
+      const lv = (r1 >= A.rain1h[1] || r24 >= A.rain24[1]) ? 2 : 1;
+      const kind = r1 >= 50 ? "非常に激しい雨" : r1 >= 30 ? "激しい雨" : r1 >= 20 ? "強い雨" : r1 >= 10 ? "やや強い雨" : "まとまった雨";
+      add({ lv, ic:"rain", title: lv === 2 ? "大雨" : "強い雨", when:`雨が最も強いのは${hm(ir)}ごろ`,
+        fact:`1時間に約${r1.toFixed(0)}mm（${kind}）、24時間で約${r24.toFixed(0)}mmの予想です。`,
+        what: r1 >= 30 ? "1時間30mm以上は、バケツをひっくり返したような雨。道路が川のようになることがあります。" : "1時間10〜20mmは、ザーザーと降り、足元がぬれる強さの雨です。",
+        todo:["低い土地・地下・川や用水路に近づかない","キキクルで危険度を確認","車の運転は冠水した道路を避ける"] });
+    } else if (unstable){
+      const iu = ix.find(i => (H.cape?.[i] || 0) >= A.cape && (H.precipitation_probability?.[i] || 0) >= 40);
+      add({ lv:1, ic:"rain", title:"ゲリラ豪雨の可能性", when:`${hm(iu)}ごろから大気の状態が不安定`,
+        fact:"大気の状態が不安定で、局地的に急な強い雨や雷雨になるおそれがあります。",
+        what:"ゲリラ豪雨（局地的大雨）は、狭い範囲に短時間で降るため、予測モデルでは捉えきれないことがあります。",
+        todo:["黒い雲・急な冷たい風・雷の音は前ぶれ","雨雲の動きをこまめに確認","すぐ建物の中へ"] });
+    }
+    // 雷
+    const thunder = ix.filter(i => (H.weather_code?.[i] || 0) >= 95);
+    if (thunder.length) add({ lv:1, ic:"thunder", title:"雷・突風", when:`${hm(thunder[0])}ごろから`,
+      fact:"雷雨が予想されています。落雷や突風、ひょうに注意が必要です。",
+      what:"雷は、雷鳴が聞こえたらどこに落ちてもおかしくない距離まで来ています。",
+      todo:["屋外では建物や車の中へ","高い木の下での雨宿りは避ける"] });
+    // 暴風・急発達する低気圧
+    const ig = maxBy("wind_gusts_10m"), g = H.wind_gusts_10m?.[ig] || 0;
+    const iw = maxBy("wind_speed_10m"), w = H.wind_speed_10m?.[iw] || 0;
+    let drop = 0; ix.forEach(i => { if (i >= 24 && H.pressure_msl?.[i] != null && H.pressure_msl?.[i-24] != null) drop = Math.max(drop, H.pressure_msl[i-24] - H.pressure_msl[i]); });
+    if (drop >= A.bombDrop && (g >= 15 || w >= 10)){
+      add({ lv: g >= A.gust[1] ? 2 : 1, ic:"bomb", title:"急発達する低気圧", when:`風が最も強いのは${hm(ig)}ごろ`,
+        fact:`気圧が24時間で約${drop.toFixed(0)}hPa下がり、最大瞬間風速は約${g.toFixed(0)}m/sの予想です。`,
+        what:"短い時間で急に発達する低気圧（いわゆる爆弾低気圧）は、台風並みの暴風や大雪・高波をもたらすことがあります。",
+        todo:["外出・移動の予定を見直す","飛ばされやすい物を片付ける","交通機関の運行情報を確認"] });
+    } else if (g >= A.gust[0] || w >= A.wind[0]){
+      add({ lv: (g >= A.gust[1] || w >= A.wind[1]) ? 2 : 1, ic:"wind", title:"強風", when:`最も強いのは${hm(ig)}ごろ`,
+        fact:`平均風速は最大約${w.toFixed(0)}m/s、最大瞬間風速は約${g.toFixed(0)}m/sの予想です。`,
+        what: w >= 20 ? "平均風速20m/s以上は、何かにつかまらないと立っていられない強さです。" : "平均風速15m/s以上は、風に向かって歩けず、傘がさせない強さです。",
+        todo:["自転車・バイクは控えめに","看板や飛来物に注意"] });
+    }
+    // 大雪
+    const sn = sum("snowfall", 0, 48), is = maxBy("snowfall");
+    if (sn >= A.snow48[0]) add({ lv: sn >= A.snow48[1] ? 2 : 1, ic:"snow", title:"大雪", when:`雪が最も強いのは${hm(is)}ごろ`,
+      fact:`48時間で約${sn.toFixed(0)}cmの降雪が予想されています。`,
+      what:"雪の予測は、気温がわずかに違うだけで雨か雪かが変わるため、大きく外れることがあります。",
+      todo:["車の運転は控えるか、冬用タイヤ・チェーンを","交通機関の乱れに備えて予定に余裕を","屋根からの落雪に注意"] });
+    // 暑さ・寒さ
+    const it = maxBy("temperature_2m"), tmax = H.temperature_2m?.[it];
+    if (tmax >= A.hot[0]) add({ lv: tmax >= A.hot[1] ? 2 : 1, ic:"hot", title: tmax >= 35 ? "猛暑" : "厳しい暑さ", when:`最も暑いのは${hm(it)}ごろ`,
+      fact:`最高気温は約${tmax.toFixed(0)}℃の予想です。`, what:"最高気温35℃以上の日を猛暑日といいます。熱中症の危険が高まります。",
+      todo:["エアコンを我慢しない","こまめな水分・塩分補給","日中の屋外作業・運動は避ける"] });
+    const tmin = Math.min(...ix.map(i => H.temperature_2m?.[i] ?? Infinity)), ic2 = ix.find(i => H.temperature_2m?.[i] === tmin);
+    if (tmin <= A.cold[0]) add({ lv: tmin <= A.cold[1] ? 2 : 1, ic:"cold", title:"強い冷え込み", when:`最も冷えるのは${hm(ic2)}ごろ`,
+      fact:`最低気温は約${tmin.toFixed(0)}℃の予想です。`, what:"0℃を下回ると、路面の凍結や水道管の凍結が起こりやすくなります。",
+      todo:["朝の運転・歩行は路面凍結に注意","屋外の水道管を保温"] });
+  }
+
+  list.sort((a,b) => b.lv - a.lv);
+  const top = list.length ? Math.max(...list.map(x => x.lv)) : 0;
+  const dot = document.getElementById("alertDot"); dot.hidden = top === 0; dot.className = "dot" + (top === 1 ? " lv1" : "");
+  document.getElementById("alertmeta").textContent = `${CONFIG.home.name}付近・今後48時間`;
+  if (!list.length && !data) return;
+  if (!list.length){
+    $a.innerHTML = `<div class="calm"><b>いまのところ、目立った異変は予想されていません。</b><br><span class="muted">今後48時間の予測と台風情報から判定しています。急な天気の変化には、下のリンクで最新情報を確認してください。</span></div>`;
+    return;
+  }
+  $a.innerHTML = `<div class="alerts">${list.map(x => `<article class="al lv${x.lv}${x.cls ? " " + x.cls : ""}">
+    <div class="side"><svg viewBox="0 0 24 24" aria-hidden="true">${AICON[x.ic]}</svg></div>
+    <div class="body"><span class="tag">${x.lv === 2 ? "警戒" : "注意"}</span><h3>${esc(x.title)}</h3>
+      <div class="when">${esc(x.when)}</div>
+      <p class="fact">${esc(x.fact)}</p>
+      <p class="what">${esc(x.what)}</p>
+      <ul class="do">${x.todo.map(d => `<li>${esc(d)}</li>`).join("")}</ul></div></article>`).join("")}</div>
+    <p class="hnote">予測モデルにもとづく目安です。警報・注意報など正式な情報は気象庁の発表で確認してください。</p>`;
+}
+
+/* ---------- 起動・自動更新 ---------- */
+let loading = false, again = false;
+async function loadAll(){
+  if (loading){ again = true; return; }   // 前の更新中なら、終わってからもう一度
+  loading = true; lastLoad = Date.now();
+  const btn = document.getElementById("reload");
+  document.getElementById("meta").textContent = "読み込み中…";
+  btn.disabled = true; btn.textContent = "更新中…";
+  const tyP = loadTyphoon().catch(() => {});
+  fetchOM();
+  const all = Promise.allSettled([loadForecast(), tyP, loadMaps(), loadHourly(), loadHealth(tyP), loadAlerts(tyP)]);
+  await Promise.race([all, new Promise(r => setTimeout(r, 60000))]); // 最長60秒で「更新中」を解除
+  loading = false;
+  btn.disabled = false; btn.textContent = "最新にする";
+  updateTitle();
+  if (again){ again = false; setTimeout(loadAll, 0); }
+  const meta = document.getElementById("meta");
+  meta.textContent += `・${new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"})}取得`;
+}
+document.getElementById("reload").addEventListener("click", loadAll);
+
+/* ---------- 地域の選択 ---------- */
+function fillSelect(id, pairs, current){
+  const el = document.getElementById(id);
+  el.innerHTML = pairs.map(([v,l]) => `<option value="${esc(v)}"${v === current ? " selected" : ""}>${esc(l)}</option>`).join("");
+}
+let AREA = null, AMEDAS = null;
+const getAreaJSON = () => (AREA ||= getJSON("common/const/area.json").catch(e => { AREA = null; throw e; }));
+const getAmedas  = () => (AMEDAS ||= getJSON("amedas/const/amedastable.json").catch(e => { AMEDAS = null; throw e; }));
+
+/* 市区町村 → 気象庁の府県予報区・一次細分区域 */
+async function resolveJMA(loc){
+  const pp = String(loc.pref).padStart(2, "0");
+  try {
+    const A = await getAreaJSON();
+    const c20 = Object.entries(A.class20s || {});
+    const hit = c20.find(([k]) => k.startsWith(loc.code))
+      || c20.find(([k,v]) => k.startsWith(pp) && v.name === loc.jma)
+      || c20.find(([k,v]) => k.startsWith(pp) && v.name.startsWith(loc.jma));
+    if (hit){
+      const c15 = A.class15s[hit[1].parent], c10 = c15 && A.class10s[c15.parent];
+      if (c10){ const off = c10.parent; return { office: OFFICE_ALIAS[off] || off, areaCode: c15.parent, areaName: c10.name }; }
+    }
+  } catch(e){}
+  // 予報区の一覧が取れないときは、同じ都道府県で一番近い気象台の区域にする
+  let best = null;
+  OFFICES.filter(o => o[0].startsWith(pp)).forEach(o => { const d = distKm([loc.lat,loc.lon],[o[3],o[4]]); if (!best || d < best.d) best = { o, d }; });
+  return { office: best ? best.o[0] : "230000", areaCode: null, areaName: null };
+}
+/* 気温の予報地点のうち、選んだ場所に一番近いもの */
+async function nearestTempPoint(areas){
+  if (!areas.length) return "";
+  const here = [CONFIG.home.lat, CONFIG.home.lon];
+  let best = null;
+  try {
+    const T = await getAmedas();
+    areas.forEach(a => { const s = T[a.area.code]; if (!s || !Array.isArray(s.lat) || !Array.isArray(s.lon)) return;
+      const d = distKm(here, [s.lat[0] + s.lat[1]/60, s.lon[0] + s.lon[1]/60]); if (!best || d < best.d) best = { n: a.area.name, d }; });
+  } catch(e){}
+  if (!best){ // 地点名と市区町村名を照らし合わせる
+    const pref = +CONFIG.officeCode.slice(0,2);
+    areas.forEach(a => { const m = MUNI.find(x => x.pref === pref && x.jma.startsWith(a.area.name));
+      if (!m) return; const d = distKm(here, [m.lat, m.lon]); if (!best || d < best.d) best = { n: a.area.name, d }; });
+  }
+  return best ? best.n : areas[0].area.name;
+}
+async function setLocation(loc){
+  CONFIG.loc = loc; setHomeFromLoc();
+  document.getElementById("regionBox").open = false; window.scrollTo(0, 0);
+  CONFIG.tempAuto = true; CONFIG.tempPoint = null;
+  ["selArea","selTemp"].forEach(id => document.getElementById(id).innerHTML = "<option>読み込み中…</option>");
+  syncPicker(); updateTitle("（予報区を確認中…）");
+  const r = await resolveJMA(loc);
+  CONFIG.officeCode = r.office; CONFIG.areaCode = r.areaCode; CONFIG.areaName = r.areaName;
+  saveRegion(); updateTitle(); loadAll();
+}
+function updateTitle(extra){
+  document.getElementById("title").textContent = "kanamin-tenki";
+  const l = CONFIG.loc;
+  document.getElementById("regionSum").textContent = `${PREFS[l.pref-1]} ${l.name}${l.geo ? "（現在地）" : ""}`;
+  document.getElementById("homeNote").textContent = extra ||
+    `1時間ごとの予報・紫外線・体調・異変・台風との距離は「${l.name}」の位置で計算します。`
+    + (CONFIG.areaName ? `文章の天気予報は気象庁の区分「${CONFIG.areaName}」` : "")
+    + (CONFIG.tempPoint ? `、気温は「${CONFIG.tempPoint}」の予報です。` : (CONFIG.areaName ? "の予報です。" : ""));
+}
+const selPref = document.getElementById("selPref"), selMuni = document.getElementById("selMuni");
+selPref.innerHTML = PREFS.map((p,i) => `<option value="${i+1}">${p}</option>`).join("");
+function fillMuni(pref, code){
+  selMuni.innerHTML = (code ? "" : `<option value="">選んでください</option>`) +
+    MUNI.filter(m => m.pref === pref).map(m => `<option value="${m.code}"${m.code === code ? " selected" : ""}>${esc(m.name)}</option>`).join("");
+}
+function syncPicker(){ selPref.value = String(CONFIG.loc.pref); fillMuni(CONFIG.loc.pref, CONFIG.loc.code); }
+selPref.addEventListener("change", () => fillMuni(+selPref.value, null));
+selMuni.addEventListener("change", () => { const m = MUNI.find(x => x.code === selMuni.value); if (m) setLocation({ ...m }); });
+// 名前で探す
+const $q = document.getElementById("q"), $qres = document.getElementById("qres");
+$q.addEventListener("input", () => {
+  const q = $q.value.trim().replace(/[市区町村]$/, "");
+  if (!q){ $qres.innerHTML = ""; return; }
+  const hits = MUNI.filter(m => m.name.includes(q)).slice(0, 30);
+  $qres.innerHTML = hits.length ? hits.map(m => `<button type="button" data-c="${m.code}">${esc(m.name)}<small>${PREFS[m.pref-1]}</small></button>`).join("")
+    : `<span class="none">見つかりません。漢字で入力してください（例：八王子）。</span>`;
+});
+$qres.addEventListener("click", e => { const b = e.target.closest("button[data-c]"); if (!b) return;
+  const m = MUNI.find(x => x.code === b.dataset.c); $q.value = ""; $qres.innerHTML = ""; if (m) setLocation({ ...m }); });
+// 現在地
+document.getElementById("btnGeo").addEventListener("click", () => {
+  const note = document.getElementById("homeNote");
+  if (!navigator.geolocation){ note.textContent = "この端末では現在地を取得できません。"; return; }
+  note.textContent = "現在地を取得しています…";
+  navigator.geolocation.getCurrentPosition(p => {
+    const m = nearestMuni(p.coords.latitude, p.coords.longitude);
+    setLocation({ ...m, lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3), geo: true });
+  }, () => { note.textContent = "現在地を取得できませんでした。iPhoneの「設定」→「プライバシーとセキュリティ」→「位置情報サービス」で、Safariの許可を確認してください。"; },
+  { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+});
+// 予報区分の手動変更
+document.getElementById("selArea").addEventListener("change", e => { CONFIG.areaCode = e.target.value; CONFIG.areaName = e.target.selectedOptions[0].textContent; saveRegion(); updateTitle(); loadForecast(); });
+document.getElementById("selTemp").addEventListener("change", e => { CONFIG.tempPoint = e.target.value; CONFIG.tempAuto = false; saveRegion(); updateTitle(); loadForecast(); });
+syncPicker();
+updateTitle();
+// 以前の版から引き継いだ場合など、予報区が未確定なら確認する
+if (!CONFIG.areaCode && !CONFIG.areaName) resolveJMA(CONFIG.loc).then(r => { CONFIG.officeCode = r.office; CONFIG.areaCode = r.areaCode; CONFIG.areaName = r.areaName; saveRegion(); updateTitle(); });
+
+/* ---------- 画面の切り替え（下のタブ） ---------- */
+function go(page){
+  if (!document.querySelector(`.page[data-page="${page}"]`)) page = "tenki";
+  document.querySelectorAll(".page").forEach(p => p.hidden = p.dataset.page !== page);
+  document.querySelectorAll(".tabbar button").forEach(b => {
+    if (b.dataset.go === page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  try { localStorage.setItem(K("sora-taifu-page"), page); } catch(e){}
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => go(b.dataset.go)));
+try { const p = localStorage.getItem(K("sora-taifu-page")); if (p) go(p); } catch(e){}
+
+/* ---------- 利用者の切り替え画面 ---------- */
+const $ovl = document.getElementById("userOvl");
+const curName = () => (PROF.list.find(x => x.id === PROF.cur) || PROF.list[0]).name;
+document.getElementById("userName").textContent = curName();
+function regionOf(id){ // 一覧に、その人が選んでいる地域を小さく表示
+  try { const s = JSON.parse(localStorage.getItem(id === "p1" ? "kanamin-region" : `kanamin-region@${id}`) || "null");
+    const m = s && MUNI.find(x => x.code === s.c); return m ? `${PREFS[m.pref-1]} ${m.name}` : "地域は未設定"; } catch(e){ return ""; }
+}
+function renderUsers(){
+  document.getElementById("userList").innerHTML = PROF.list.map(u =>
+    `<button type="button" data-u="${u.id}" class="${u.id === PROF.cur ? "cur" : ""}">${esc(u.name)}<small>${esc(regionOf(u.id))}</small></button>`).join("");
+  document.getElementById("userEdit").innerHTML = PROF.list.map(u => `<div class="row">
+      <input value="${esc(u.name)}" maxlength="12" data-n="${u.id}" aria-label="${esc(u.name)}の名前">
+      <button type="button" data-r="${u.id}">名前を保存</button>
+      ${PROF.list.length > 1 ? `<button type="button" class="del" data-d="${u.id}">削除</button>` : ""}</div>`).join("");
+  document.getElementById("askStart").checked = PROF.ask !== false;
+}
+function openUsers(){ renderUsers(); $ovl.hidden = false; }
+function chooseUser(id){
+  try { sessionStorage.setItem("kanamin-chosen", "1"); } catch(e){}
+  if (id === PROF.cur){ $ovl.hidden = true; return; }
+  PROF.cur = id; saveProf(); location.reload(); // その人の設定で開き直す
+}
+document.getElementById("userBtn").addEventListener("click", openUsers);
+document.getElementById("userClose").addEventListener("click", () => { try { sessionStorage.setItem("kanamin-chosen", "1"); } catch(e){} $ovl.hidden = true; });
+document.getElementById("userList").addEventListener("click", e => { const b = e.target.closest("[data-u]"); if (b) chooseUser(b.dataset.u); });
+document.getElementById("addUser").addEventListener("click", () => {
+  const $n = document.getElementById("newUser"), name = $n.value.trim();
+  if (!name){ $n.focus(); return; }
+  const id = "p" + Date.now().toString(36);
+  PROF.list.push({ id, name }); saveProf(); $n.value = ""; renderUsers();
+});
+document.getElementById("askStart").addEventListener("change", e => { PROF.ask = e.target.checked; saveProf(); });
+document.getElementById("userEdit").addEventListener("click", e => {
+  const r = e.target.closest("[data-r]"), d = e.target.closest("[data-d]");
+  if (r){ const v = document.querySelector(`[data-n="${r.dataset.r}"]`).value.trim(); if (!v) return;
+    PROF.list.find(x => x.id === r.dataset.r).name = v; saveProf(); renderUsers(); document.getElementById("userName").textContent = curName(); }
+  if (d){ const u = PROF.list.find(x => x.id === d.dataset.d);
+    if (!confirm(`「${u.name}」を削除しますか？この人の地域の設定も消えます。`)) return;
+    try { Object.keys(localStorage).filter(k => d.dataset.d === "p1" ? ["kanamin-region","sora-taifu-page","sora-taifu-region"].includes(k) : k.endsWith("@" + d.dataset.d)).forEach(k => localStorage.removeItem(k)); } catch(e){}
+    PROF.list = PROF.list.filter(x => x.id !== u.id);
+    if (PROF.cur === u.id){ PROF.cur = PROF.list[0].id; saveProf(); location.reload(); return; }
+    saveProf(); renderUsers(); }
+});
+// 2人以上いるときは、アプリを開いたとき（30分以上離れて戻ったときも）に選ぶ画面を出す
+let hiddenAt = 0;
+function maybeAsk(){ if (PROF.list.length > 1 && PROF.ask !== false) openUsers(); }
+try { if (!sessionStorage.getItem("kanamin-chosen")) maybeAsk(); } catch(e){ maybeAsk(); }
+
+/* アプリに戻ってきたとき、10分以上たっていれば自動で更新 */
+let lastLoad = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden"){ hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 30*60e3) maybeAsk();
+  if (Date.now() - lastLoad > 10*60e3) loadAll();
+});
+loadAll();
+setInterval(() => { if (document.visibilityState === "visible") loadAll(); }, CONFIG.refreshMinutes*60e3);
+</script>
+</body>
+</html>
