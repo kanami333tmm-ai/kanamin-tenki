@@ -121,6 +121,22 @@ h2 small{font-weight:400;color:var(--sub);font-size:.8rem}
 .al .fact{font-size:.92rem;margin:0}
 .al .what{font-size:.82rem;color:var(--sub);margin:6px 0 0}
 .al .do{font-size:.85rem;margin:6px 0 0;padding-left:1.1em}
+.winter{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.winter > h3{margin:0;padding:10px 14px;font-size:1rem;background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.winter > h3 small{font-weight:400;color:var(--sub);font-size:.75rem}
+.wrow{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:12px 14px;border-top:1px solid var(--line)}
+.winter > h3 + .wrow{border-top:0}
+.wbadge{grid-row:span 3;align-self:start;min-width:4.2em;text-align:center;font-size:.75rem;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--lv0);color:#fff}
+.wbadge.l1{background:var(--lv1);color:#1f2a33} .wbadge.l2{background:var(--lv2)}
+.wrow h4{margin:0;font-size:.95rem}
+.wrow .st{font-size:.9rem}
+.wrow .st b{font-size:1rem}
+.wrow .sub{font-size:.76rem;color:var(--sub);line-height:1.5}
+.wrow details{grid-column:2}
+.wrow details summary{font-size:.76rem;color:var(--ty);cursor:pointer;min-height:28px}
+.wrow details p{font-size:.8rem;margin:4px 0;color:var(--ink)}
+.wmap{width:100%;max-width:520px;height:auto;display:block;margin-top:6px;border-radius:8px;background:var(--sea)}
+.wmap text{font-family:var(--body);font-size:11px;fill:var(--sub)}
 .calm{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--lv0);border-radius:var(--radius);padding:14px 16px}
 .calm b{color:var(--lv0)}
 .season{margin-top:14px;font-size:.85rem;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
@@ -346,6 +362,7 @@ footer{margin:28px calc(14px + env(safe-area-inset-right,0px)) 0 calc(14px + env
     <section>
       <h2>異変チェック <small id="alertmeta">いつもと違う気象を確認</small></h2>
       <div id="alerts"><p class="muted">読み込み中…</p></div>
+      <div id="winter"></div>
       <div id="season"></div>
       <div class="links" id="jmaLinks"></div>
     </section>
@@ -808,7 +825,7 @@ function dayAllHTML(key){
 }
 function fetchOM(){
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${CONFIG.home.lat}&longitude=${CONFIG.home.lon}`
-    + `&hourly=pressure_msl,temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,wind_gusts_10m,snowfall,cape`
+    + `&hourly=pressure_msl,temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,wind_gusts_10m,snowfall,cape,temperature_850hPa,snow_depth`
     + `&past_days=2&forecast_days=4&timezone=Asia%2FTokyo&wind_speed_unit=ms`;
   DAYALL = {};
   const key = "kanamin-om-" + CONFIG.home.lat + "," + CONFIG.home.lon;
@@ -823,7 +840,72 @@ function fetchOM(){
       if (c && Date.now() - c.at < 6*3600e3){ c.d.stale = c.at; c.d.err = e.message; return c.d; }
       throw e; });
   OM.catch(() => {});
+  // 別の地域を選んだときにたまった古い一時保存（24時間以上前）を片付ける
+  try { Object.keys(localStorage).filter(k => k.startsWith("kanamin-om-") && k !== key).forEach(k => {
+    const c = JSON.parse(localStorage.getItem(k) || "null"); if (!c || Date.now() - c.at > 24*3600e3) localStorage.removeItem(k); }); } catch(e){}
   return OM;
+}
+
+/* ---------- 日本付近の広域の気圧（急発達する低気圧の監視用） ----------
+   北緯30〜47.5度・東経122.5〜155度を2.5度ごとに区切った各地点の海面気圧を、まとめて1回で取得します。
+   広い範囲のデータは3時間に1回だけ取り直し、それまではこの端末に保存した値を使います。 */
+let WIDE = null;
+const WIDE_LAT = [30,32.5,35,37.5,40,42.5,45,47.5], WIDE_LON = [122.5,125,127.5,130,132.5,135,137.5,140,142.5,145,147.5,150,152.5,155];
+function fetchWide(){
+  const key = "kanamin-wide";
+  let c = null; try { c = JSON.parse(localStorage.getItem(key) || "null"); } catch(e){}
+  if (c && Date.now() - c.at < 3*3600e3 && c.v === 1){ WIDE = Promise.resolve(c.d); return WIDE; }
+  const lats = [], lons = [];
+  WIDE_LAT.forEach(la => WIDE_LON.forEach(lo => { lats.push(la); lons.push(lo); }));
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(",")}&longitude=${lons.join(",")}`
+    + `&hourly=pressure_msl&past_days=1&forecast_days=4&timezone=Asia%2FTokyo`;
+  WIDE = fetchT(url, { cache: "no-store" }, 20000)
+    .then(r => { if (!r.ok) throw new Error(r.status === 429 ? "アクセスが集中しています（429）" : r.status + " Open-Meteo"); return r.json(); })
+    .then(list => {
+      if (!Array.isArray(list) || list.length !== lats.length || !list[0]?.hourly?.time) throw new Error("広域データの形式が想定と違います");
+      const d = { time: list[0].hourly.time, p: list.map(x => x.hourly.pressure_msl) };
+      try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), v: 1, d })); } catch(e){}
+      return d; })
+    .catch(e => { if (c && Date.now() - c.at < 12*3600e3){ c.d.stale = c.at; return c.d; } throw e; });
+  WIDE.catch(() => {});
+  return WIDE;
+}
+/* 低気圧の中心（周りより気圧が低い格子点）を探し、24時間でどれだけ深まるかを調べる。
+   気象庁の目安：24時間で中心気圧が「24hPa × sin(緯度) ÷ sin(60度)」以上下がる低気圧を
+   「急速に発達する低気圧」（いわゆる爆弾低気圧）と呼ぶ。北緯35度で約16hPa、北緯40度で約18hPa。 */
+const bombThr = lat => 24 * Math.sin(lat*Math.PI/180) / Math.sin(Math.PI/3);
+function findLows(d, ti){
+  const nI = WIDE_LAT.length, nJ = WIDE_LON.length, P = (i,j) => d.p[i*nJ + j]?.[ti];
+  const lows = [];
+  for (let i = 1; i < nI-1; i++) for (let j = 1; j < nJ-1; j++){
+    const v = P(i,j); if (v == null) continue;
+    let isMin = true;
+    for (let a = -1; a <= 1 && isMin; a++) for (let b = -1; b <= 1; b++){ if (!a && !b) continue; const w = P(i+a,j+b); if (w == null || w < v){ isMin = false; break; } }
+    if (isMin && v < 1012) lows.push({ lat: WIDE_LAT[i], lon: WIDE_LON[j], p: v });
+  }
+  return lows;
+}
+function analyzeBomb(d){
+  const now = Date.now(), T = d.time.map(t => Date.parse(t + ":00+09:00"));
+  let best = null;
+  for (let ti = 24; ti < T.length; ti += 3){
+    if (T[ti] < now - 6*3600e3) continue;             // ついさっきまでを含め、これからの発達を見る
+    const cur = findLows(d, ti), prev = findLows(d, ti-24);
+    cur.forEach(L => {
+      // 24時間前の低気圧のうち、1500km以内でいちばん近いものを同じ低気圧とみなす
+      let m = null; prev.forEach(Q => { const k = distKm([L.lat,L.lon],[Q.lat,Q.lon]); if (k < 1500 && (!m || k < m.k)) m = { Q, k }; });
+      if (!m) return;
+      const drop = m.Q.p - L.p, thr = bombThr((L.lat + m.Q.lat)/2), ratio = drop / thr;
+      if (!best || ratio > best.ratio) best = { ratio, drop, thr, lat: L.lat, lon: L.lon, p: L.p, from: m.Q, t: d.time[ti] };
+    });
+  }
+  return best;
+}
+function seaArea(la, lo){
+  if (la >= 42.5) return lo < 137.5 ? "沿海州・日本海北部" : lo < 147.5 ? "北海道付近" : "千島近海";
+  if (la >= 37.5) return lo < 130 ? "朝鮮半島付近" : lo < 139 ? "日本海" : lo < 143 ? "東北付近" : "三陸沖";
+  if (la >= 32.5) return lo < 127.5 ? "黄海・東シナ海北部" : lo < 131 ? "九州付近" : lo < 137.5 ? "西日本付近" : lo < 141 ? "東日本付近" : "関東の東の海上";
+  return lo < 130 ? "東シナ海" : lo < 137.5 ? "四国・紀伊半島の南" : "本州の南の海上";
 }
 
 /* ---------- 1時間ごとの予報（48時間） ---------- */
@@ -1113,7 +1195,14 @@ async function loadAlerts(tyPromise){
     const ig = maxBy("wind_gusts_10m"), g = H.wind_gusts_10m?.[ig] || 0;
     const iw = maxBy("wind_speed_10m"), w = H.wind_speed_10m?.[iw] || 0;
     let drop = 0; ix.forEach(i => { if (i >= 24 && H.pressure_msl?.[i] != null && H.pressure_msl?.[i-24] != null) drop = Math.max(drop, H.pressure_msl[i-24] - H.pressure_msl[i]); });
-    if (drop >= A.bombDrop && (g >= 15 || w >= 10)){
+    const nearBomb = BOMB && BOMB.ratio >= 1 && distKm([CONFIG.home.lat, CONFIG.home.lon], [BOMB.lat, BOMB.lon]) < 1200;
+    if (nearBomb){
+      add({ lv: g >= A.gust[0] || w >= A.wind[0] ? 2 : 1, ic:"bomb", title:"急速に発達する低気圧（爆弾低気圧）",
+        when:`${fmtTime(BOMB.t + ":00+09:00")}ごろ ${seaArea(BOMB.lat, BOMB.lon)}`,
+        fact:`低気圧が24時間で約${BOMB.drop.toFixed(0)}hPa発達し、中心気圧は約${Math.round(BOMB.p)}hPaになる予想です。${CONFIG.home.name}付近の最大瞬間風速は約${g.toFixed(0)}m/s（${hm(ig)}ごろ）。`,
+        what:"急速に発達する低気圧は、台風並みの暴風・大雪・高波をもたらすことがあります。通過後は強い冬型の気圧配置になりやすく、北西の風が強まります。",
+        todo:["外出・移動の予定を見直す","飛ばされやすい物を片付ける","交通機関の運行情報を確認","下の「冬の監視」で寒気や雪も確認"] });
+    } else if (drop >= A.bombDrop && (g >= 15 || w >= 10)){
       add({ lv: g >= A.gust[1] ? 2 : 1, ic:"bomb", title:"急発達する低気圧", when:`風が最も強いのは${hm(ig)}ごろ`,
         fact:`気圧が24時間で約${drop.toFixed(0)}hPa下がり、最大瞬間風速は約${g.toFixed(0)}m/sの予想です。`,
         what:"短い時間で急に発達する低気圧（いわゆる爆弾低気圧）は、台風並みの暴風や大雪・高波をもたらすことがあります。",
@@ -1143,7 +1232,7 @@ async function loadAlerts(tyPromise){
 
   list.sort((a,b) => b.lv - a.lv);
   const top = list.length ? Math.max(...list.map(x => x.lv)) : 0;
-  const dot = document.getElementById("alertDot"); dot.hidden = top === 0; dot.className = "dot" + (top === 1 ? " lv1" : "");
+  ALERT_TOP = top; updateAlertDot();
   document.getElementById("alertmeta").textContent = `${CONFIG.home.name}付近・今後48時間`;
   if (!list.length && !data) return;
   if (!list.length){
@@ -1160,6 +1249,127 @@ async function loadAlerts(tyPromise){
     <p class="hnote">予測モデルにもとづく目安です。警報・注意報など正式な情報は気象庁の発表で確認してください。</p>`;
 }
 
+/* ---------- 冬の監視（11〜4月に表示） ---------- */
+let ALERT_TOP = 0, WINTER_TOP = 0, BOMB = null;
+function updateAlertDot(){
+  const top = Math.max(ALERT_TOP, WINTER_TOP), dot = document.getElementById("alertDot");
+  dot.hidden = top === 0; dot.className = "dot" + (top === 1 ? " lv1" : "");
+}
+const WB = ["平常","注意","警戒"];
+async function loadWinter(){
+  const $w = document.getElementById("winter");
+  const mon = jst(new Date().toISOString()).m;
+  if (![11,12,1,2,3,4].includes(mon)){ $w.innerHTML = ""; WINTER_TOP = 0; updateAlertDot(); return; }
+  const [om, wide] = await Promise.allSettled([OM, WIDE]);
+  const rows = [];
+  const row = (lv, title, st, sub, more) => { rows.push(lv); return `<div class="wrow"><span class="wbadge l${lv}">${WB[lv]}</span>
+    <h4>${title}</h4><div class="st">${st}</div><div class="sub">${sub}</div>${more ? `<details><summary>くわしく</summary>${more}</details>` : ""}</div>`; };
+  let html = "";
+  const home = [CONFIG.home.lat, CONFIG.home.lon];
+
+  // 1) 急発達する低気圧（日本付近の広域）
+  BOMB = null;
+  const bombMore = `<p>気象庁は「爆弾低気圧」という言葉は使わず、「急速に発達する低気圧」と呼びます。</p>
+    <p>目安は、24時間で中心気圧が「24hPa×sin(緯度)÷sin(60°)」以上下がること。北緯35度なら約16hPa、北緯40度なら約18hPaです。</p>
+    <p>冬は日本海や三陸沖で急に発達し、台風並みの暴風・大雪・高波をもたらすことがあります。離れた場所の低気圧でも、通過後は強い冬型になり、北西の風や日本海側の大雪につながります。</p>`;
+  if (wide.status === "fulfilled"){
+    const b = BOMB = analyzeBomb(wide.value);
+    if (!b || b.ratio < 0.6){
+      html += row(0, "急発達する低気圧（日本付近）", "目立って発達する低気圧は予想されていません。", "今後4日間、日本付近の広い範囲の予測から判定", bombMore);
+    } else {
+      const lv = b.ratio >= 1 ? 2 : 1, dist = Math.round(distKm(home, [b.lat, b.lon]) / 10) * 10;
+      html += row(lv, "急発達する低気圧（日本付近）",
+        `${fmtTime(b.t + ":00+09:00")}ごろ、<b>${esc(seaArea(b.lat, b.lon))}</b>で低気圧が24時間に約<b>${b.drop.toFixed(0)}</b>hPa発達する予想です。`
+          + (lv === 2 ? `急速に発達する低気圧（いわゆる爆弾低気圧）の目安（約${b.thr.toFixed(0)}hPa）に達します。` : `急発達の目安（約${b.thr.toFixed(0)}hPa）に近い発達です。`),
+        `中心気圧 約${Math.round(b.p)}hPa・${esc(CONFIG.home.name)}から約${dist}km`
+          + (wide.value.stale ? `・${new Date(wide.value.stale).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"})}取得のデータ` : ""),
+        drawBomb(b) + bombMore);
+    }
+  } else {
+    html += row(0, "急発達する低気圧（日本付近）", "広い範囲の予測を取得できませんでした。", esc(wide.reason?.message || ""), bombMore);
+  }
+
+  if (om.status === "fulfilled"){
+    const H = om.value.hourly, now = Date.now();
+    let i0 = H.time.findIndex(t => Date.parse(t + ":00+09:00") > now) - 1; if (i0 < 0) i0 = 0;
+    const ix = Array.from({length:72}, (_,n) => i0 + n).filter(i => i < H.time.length);
+    const at = i => fmtTime(H.time[i] + ":00+09:00");
+
+    // 2) 上空の寒気（雪の降りやすさ）
+    const t85 = ix.filter(i => H.temperature_850hPa?.[i] != null);
+    if (t85.length){
+      const im = t85.reduce((m,i) => H.temperature_850hPa[i] < H.temperature_850hPa[m] ? i : m, t85[0]), v = H.temperature_850hPa[im];
+      const lv = v <= -9 ? 2 : v <= -6 ? 1 : 0;
+      html += row(lv, "上空の寒気", 
+        lv === 2 ? `<b>強い寒波</b>です。上空約1500mで<b>${v.toFixed(0)}</b>℃（${at(im)}ごろ）。平地でも雪や大雪になりやすい寒さです。`
+        : lv === 1 ? `上空約1500mで<b>${v.toFixed(0)}</b>℃（${at(im)}ごろ）。<b>平地でも雪</b>になる目安の寒気が流れ込みます。`
+        : `上空約1500mの最も低い気温は<b>${v.toFixed(0)}</b>℃（${at(im)}ごろ）。平地で雪になる目安（−6℃）よりは暖かい予想です。`,
+        `今後3日間・${esc(CONFIG.home.name)}の上空`,
+        `<p>上空約1500m（850hPa）の気温が−6℃以下になると、平地でも雨ではなく雪になりやすいとされます。−9℃以下は強い寒気、−12℃以下は大雪をもたらすことが多い、とても強い寒気の目安です。</p>
+         <p>冬型の気圧配置で北西の風が吹くと、日本海側の雪雲が山を越えて、岐阜県の関ケ原付近から濃尾平野へ流れ込み、名古屋などでも雪になることがあります。</p>`);
+    }
+
+    // 3) 雪
+    const snowH = ix.filter(i => (H.snowfall?.[i] || 0) > 0 || [71,73,75,77,85,86].includes(H.weather_code?.[i]));
+    const snowSum = ix.reduce((s,i) => s + (H.snowfall?.[i] || 0), 0);
+    const depth = Math.max(0, ...ix.map(i => (H.snow_depth?.[i] || 0) * 100));
+    const A = ALERT_RULES;
+    if (!snowH.length){
+      html += row(0, "雪", "今後3日間、雪の予想はありません。", `${esc(CONFIG.home.name)}付近`);
+    } else {
+      const lv = snowSum >= A.snow48[1] ? 2 : snowSum >= A.snow48[0] || depth >= 5 ? 1 : 1;
+      html += row(lv, "雪",
+        `${at(snowH[0])}ごろから雪の予想です。3日間の降雪量は約<b>${snowSum.toFixed(snowSum < 1 ? 1 : 0)}</b>cm`
+          + (depth >= 1 ? `、積雪は最大約<b>${depth.toFixed(0)}</b>cm` : "") + "。",
+        `雪が降る時間帯：${snowH.length}時間ほど（${at(snowH[0])}〜${at(snowH[snowH.length-1])}）`,
+        `<p>雪の予想は、気温が1℃違うだけで雨か雪かが変わるため、外れることも多い予報です。前日夜と当日朝の最新情報を確認してください。</p>
+         <p>名古屋など雪に慣れていない地域では、数cmの積雪でも交通が大きく乱れます。冬用タイヤ・チェーンの準備や、時間に余裕を持った移動を。</p>`);
+    }
+
+    // 4) 路面凍結
+    const ti = ix.filter(i => H.temperature_2m?.[i] != null);
+    const cold = ti.filter(i => H.temperature_2m[i] <= 3);
+    const wetFreeze = ti.filter(i => H.temperature_2m[i] <= 0 && ix.some(k => k <= i && k > i - 12 && ((H.precipitation?.[k] || 0) >= 0.5 || (H.snowfall?.[k] || 0) > 0)));
+    const below0 = ti.filter(i => H.temperature_2m[i] <= 0);
+    if (wetFreeze.length){
+      html += row(2, "路面凍結", `<b>${at(wetFreeze[0])}ごろ</b>、雨や雪で濡れた路面が<b>凍る</b>おそれがあります（気温 ${H.temperature_2m[wetFreeze[0]].toFixed(0)}℃）。`,
+        "直前の12時間に雨や雪があり、その後0℃以下に下がる予想", freezeMore());
+    } else if (below0.length){
+      html += row(1, "路面凍結", `<b>${at(below0[0])}ごろ</b>から気温が0℃以下に下がる予想です。橋の上や日陰は凍結に注意。`,
+        `最低 約${Math.min(...below0.map(i => H.temperature_2m[i])).toFixed(0)}℃`, freezeMore());
+    } else if (cold.length){
+      html += row(1, "路面凍結", `${at(cold[0])}ごろに気温が3℃以下になります。<b>橋の上・トンネルの出入口・日陰</b>は凍ることがあります。`,
+        "気温3℃以下が目安（路面は気温より冷えやすいため）", freezeMore());
+    } else {
+      html += row(0, "路面凍結", "今後3日間、凍結の心配は少ない予想です。", "気温3℃以下が目安");
+    }
+  } else {
+    html += row(0, "雪・寒気・路面凍結", "予測データを取得できませんでした。", "");
+  }
+
+  $w.innerHTML = `<section class="winter" aria-label="冬の監視"><h3>冬の監視<small>11〜4月に表示・${esc(CONFIG.home.name)}と日本付近</small></h3>${html}</section>`;
+  WINTER_TOP = Math.max(0, ...rows);
+  updateAlertDot();
+}
+function freezeMore(){
+  return `<p>路面の温度は気温より低くなりやすく、気温が3℃前後でも、橋の上・トンネルの出入口・日陰・交差点は凍ることがあります。</p>
+    <p>特に、雨や雪のあとに冷え込む朝は、見た目では分かりにくい「ブラックアイスバーン」に注意。急ブレーキ・急ハンドルを避け、車間距離を長めに。</p>`;
+}
+/* 急発達する低気圧の位置（24時間前→予想時刻）を小さな地図で示す */
+function drawBomb(b){
+  const lonMin = 120, lonMax = 157, latMin = 27, latMax = 50;
+  const cosm = Math.cos((latMin+latMax)/2*Math.PI/180), W = 380, k = W/((lonMax-lonMin)*cosm), Hh = Math.round((latMax-latMin)*k);
+  const X = lo => ((lo-lonMin)*cosm*k).toFixed(1), Y = la => ((latMax-la)*k).toFixed(1);
+  let s = `<svg class="wmap" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="発達する低気圧の位置">`;
+  s += `<path fill="var(--land)" stroke="var(--coast)" stroke-width=".6" d="${LAND.map(r => { let d = ""; for (let i = 0; i < r.length; i += 2) d += (i ? "L" : "M") + X(r[i]/100) + " " + Y(r[i+1]/100); return d + "Z"; }).join("")}"/>`;
+  s += `<line x1="${X(b.from.lon)}" y1="${Y(b.from.lat)}" x2="${X(b.lon)}" y2="${Y(b.lat)}" stroke="var(--ty)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  s += `<circle cx="${X(b.from.lon)}" cy="${Y(b.from.lat)}" r="4" fill="none" stroke="var(--ty)" stroke-width="2"/>`;
+  s += `<text x="${X(b.from.lon)}" y="${+Y(b.from.lat)+18}" text-anchor="middle">24時間前 ${Math.round(b.from.p)}hPa</text>`;
+  s += `<circle cx="${X(b.lon)}" cy="${Y(b.lat)}" r="7" fill="var(--ty)"/><text x="${+X(b.lon)+10}" y="${+Y(b.lat)+4}" style="fill:var(--ty);font-weight:700">低 ${Math.round(b.p)}hPa</text>`;
+  s += `<circle cx="${X(CONFIG.home.lon)}" cy="${Y(CONFIG.home.lat)}" r="4" fill="var(--hot)" stroke="var(--card)" stroke-width="1.5"/>`;
+  return s + `</svg><p class="sub">低気圧の位置は2.5度ごとの格子での目安です。</p>`;
+}
+
 /* ---------- 起動・自動更新 ---------- */
 let loading = false, again = false;
 async function loadAll(){
@@ -1169,8 +1379,8 @@ async function loadAll(){
   document.getElementById("meta").textContent = "読み込み中…";
   btn.disabled = true; btn.textContent = "更新中…";
   const tyP = loadTyphoon().catch(() => {});
-  fetchOM();
-  const all = Promise.allSettled([loadForecast(), tyP, loadMaps(), loadHourly(), loadHealth(tyP), loadAlerts(tyP)]);
+  fetchOM(); fetchWide();
+  const all = Promise.allSettled([loadForecast(), tyP, loadMaps(), loadHourly(), loadHealth(tyP), loadWinter().then(() => loadAlerts(tyP))]);
   await Promise.race([all, new Promise(r => setTimeout(r, 60000))]); // 最長60秒で「更新中」を解除
   loading = false;
   btn.disabled = false; btn.textContent = "最新にする";
