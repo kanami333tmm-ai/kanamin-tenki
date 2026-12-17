@@ -1143,7 +1143,8 @@ async function loadAlerts(tyPromise){
   ].map(([u,l]) => `<a href="${u}" target="_blank" rel="noopener">${l}</a>`).join("");
   // 季節の注目
   const mon = jst(new Date().toISOString()).m;
-  const s = Object.values(SEASONS).find(x => x.m.includes(mon));
+  const s0 = Object.values(SEASONS).find(x => x.m.includes(mon));
+  const s = s0 === SEASONS.winter ? { ...s0, items: CLIMATES[climate()].seasonWinter } : s0;
   document.getElementById("season").innerHTML = s ? `<div class="season"><b>${mon}月ごろに注意したい現象</b><ul>${s.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>` : "";
 
   let data;
@@ -1214,9 +1215,10 @@ async function loadAlerts(tyPromise){
         todo:["自転車・バイクは控えめに","看板や飛来物に注意"] });
     }
     // 大雪
-    const sn = sum("snowfall", 0, 48), is = maxBy("snowfall");
-    if (sn >= A.snow48[0]) add({ lv: sn >= A.snow48[1] ? 2 : 1, ic:"snow", title:"大雪", when:`雪が最も強いのは${hm(is)}ごろ`,
-      fact:`48時間で約${sn.toFixed(0)}cmの降雪が予想されています。`,
+    const CLa = CLIMATES[climate()];
+    const sn = sum("snowfall", 0, 48), s12a = maxRoll(H, ix, "snowfall", 12), is = maxBy("snowfall");
+    if (CLa.snow12 && s12a.v >= CLa.snow12[0]) add({ lv: s12a.v >= CLa.snow12[1] ? 2 : 1, ic:"snow", title:"大雪", when:`雪が最も強いのは${hm(is)}ごろ`,
+      fact:`多いときで12時間に約${s12a.v.toFixed(0)}cm、48時間で約${sn.toFixed(0)}cmの降雪が予想されています（${CLa.label}の目安で判定）。`,
       what:"雪の予測は、気温がわずかに違うだけで雨か雪かが変わるため、大きく外れることがあります。",
       todo:["車の運転は控えるか、冬用タイヤ・チェーンを","交通機関の乱れに備えて予定に余裕を","屋根からの落雪に注意"] });
     // 暑さ・寒さ
@@ -1225,8 +1227,8 @@ async function loadAlerts(tyPromise){
       fact:`最高気温は約${tmax.toFixed(0)}℃の予想です。`, what:"最高気温35℃以上の日を猛暑日といいます。熱中症の危険が高まります。",
       todo:["エアコンを我慢しない","こまめな水分・塩分補給","日中の屋外作業・運動は避ける"] });
     const tmin = Math.min(...ix.map(i => H.temperature_2m?.[i] ?? Infinity)), ic2 = ix.find(i => H.temperature_2m?.[i] === tmin);
-    if (tmin <= A.cold[0]) add({ lv: tmin <= A.cold[1] ? 2 : 1, ic:"cold", title:"強い冷え込み", when:`最も冷えるのは${hm(ic2)}ごろ`,
-      fact:`最低気温は約${tmin.toFixed(0)}℃の予想です。`, what:"0℃を下回ると、路面の凍結や水道管の凍結が起こりやすくなります。",
+    if (CLa.tmin && tmin <= CLa.tmin[0]) add({ lv: tmin <= CLa.tmin[1] ? 2 : 1, ic:"cold", title:"強い冷え込み", when:`最も冷えるのは${hm(ic2)}ごろ`,
+      fact:`最低気温は約${tmin.toFixed(0)}℃の予想です（${CLa.label}の目安：${CLa.tmin[0]}℃以下で注意）。`, what:"0℃を下回ると、路面の凍結や水道管の凍結が起こりやすくなります。",
       todo:["朝の運転・歩行は路面凍結に注意","屋外の水道管を保温"] });
   }
 
@@ -1248,6 +1250,32 @@ async function loadAlerts(tyPromise){
       <ul class="do">${x.todo.map(d => `<li>${esc(d)}</li>`).join("")}</ul></div></article>`).join("")}</div>
     <p class="hnote">予測モデルにもとづく目安です。警報・注意報など正式な情報は気象庁の発表で確認してください。</p>`;
 }
+
+/* ---------- 地域ごとの冬の基準 ----------
+   同じ雪や寒さでも、地域によって「いつものこと」か「異変」かが違うため、選んだ地域の気候で基準を変えます。
+   数値は気象庁の大雪・低温の注意報・警報の基準などを参考にした目安です（実際の基準は市町村ごとに決まっています）。 */
+const CLIMATES = {
+  hokkaido:{ label:"北海道", snow12:[15,30], anySnow:0, c850:[-15,-20], freezeRoutine:true, tmin:[-15,-20],
+    seasonWinter:["吹雪・ホワイトアウト","急速に発達する低気圧による暴風雪","厳しい冷え込みと路面の凍結"] },
+  heavy:{ label:"雪の多い地域", snow12:[15,30], anySnow:0, c850:[-12,-15], freezeRoutine:true, tmin:[-5,-10],
+    seasonWinter:["大雪・短時間の強い雪（ドカ雪）","急速に発達する低気圧による暴風雪・高波","路面の凍結・落雪"] },
+  normal:{ label:"雪の少ない地域", snow12:[5,10], anySnow:1, c850:[-6,-9], freezeRoutine:false, tmin:[0,-5],
+    seasonWinter:["数cmの雪でも交通が乱れる「まれな雪」","急速に発達する低気圧による強風","朝の冷え込みと路面の凍結"] },
+  south:{ label:"南西諸島など", snow12:null, anySnow:0, c850:null, freezeRoutine:false, tmin:null,
+    seasonWinter:["北風による肌寒さ・高波","急速に発達する低気圧（本土付近）による強い北風","気温の急な変化"] }
+};
+function climate(){
+  const pref = CONFIG.loc?.pref, a = CONFIG.areaName || "";
+  if (pref === 1) return "hokkaido";
+  if (pref === 47 || (pref === 46 && a.startsWith("奄美")) || (pref === 13 && a.startsWith("小笠原"))) return "south";
+  if ([2,5,6,15,16,17,18,31].includes(pref)) return "heavy";                     // 青森・秋田・山形・新潟・富山・石川・福井・鳥取
+  if ((pref === 3 && a.startsWith("内陸")) || (pref === 7 && a.startsWith("会津")) || (pref === 20 && a.startsWith("北部"))
+   || (pref === 21 && a.startsWith("飛騨")) || (pref === 10 && a.startsWith("北部")) || (pref === 28 && a.startsWith("北部"))
+   || (pref === 26 && a.startsWith("北部")) || (pref === 25 && a.startsWith("北部")) || (pref === 32 && !a.startsWith("西部"))) return "heavy";
+  return "normal";
+}
+const NOBI = [21,23,24]; // 岐阜（美濃）・愛知・三重：関ケ原を越える雪雲の通り道
+function maxRoll(H, ix, key, n){ let best = 0, at = ix[0]; for (let k = 0; k < ix.length; k++){ let s = 0; for (let j = k; j < k+n && j < ix.length; j++) s += H[key]?.[ix[j]] || 0; if (s > best){ best = s; at = ix[k]; } } return { v: best, at }; }
 
 /* ---------- 冬の監視（11〜4月に表示） ---------- */
 let ALERT_TOP = 0, WINTER_TOP = 0, BOMB = null;
@@ -1277,10 +1305,12 @@ async function loadWinter(){
     if (!b || b.ratio < 0.6){
       html += row(0, "急発達する低気圧（日本付近）", "目立って発達する低気圧は予想されていません。", "今後4日間、日本付近の広い範囲の予測から判定", bombMore);
     } else {
-      const lv = b.ratio >= 1 ? 2 : 1, dist = Math.round(distKm(home, [b.lat, b.lon]) / 10) * 10;
+      const distRaw = distKm(home, [b.lat, b.lon]), near = distRaw < 1200, dist = Math.round(distRaw / 10) * 10;
+      const lv = b.ratio >= 1 ? (near ? 2 : 1) : (near ? 1 : 0);
       html += row(lv, "急発達する低気圧（日本付近）",
         `${fmtTime(b.t + ":00+09:00")}ごろ、<b>${esc(seaArea(b.lat, b.lon))}</b>で低気圧が24時間に約<b>${b.drop.toFixed(0)}</b>hPa発達する予想です。`
-          + (lv === 2 ? `急速に発達する低気圧（いわゆる爆弾低気圧）の目安（約${b.thr.toFixed(0)}hPa）に達します。` : `急発達の目安（約${b.thr.toFixed(0)}hPa）に近い発達です。`),
+          + (b.ratio >= 1 ? `急速に発達する低気圧（いわゆる爆弾低気圧）の目安（約${b.thr.toFixed(0)}hPa）に達します。` : `急発達の目安（約${b.thr.toFixed(0)}hPa）に近い発達です。`)
+          + (near ? `${esc(CONFIG.home.name)}にも強い風などの影響が出るおそれがあります。` : `${esc(CONFIG.home.name)}からは離れていますが、通過後の冬型の強まりに注意。`),
         `中心気圧 約${Math.round(b.p)}hPa・${esc(CONFIG.home.name)}から約${dist}km`
           + (wide.value.stale ? `・${new Date(wide.value.stale).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"})}取得のデータ` : ""),
         drawBomb(b) + bombMore);
@@ -1295,59 +1325,70 @@ async function loadWinter(){
     const ix = Array.from({length:72}, (_,n) => i0 + n).filter(i => i < H.time.length);
     const at = i => fmtTime(H.time[i] + ":00+09:00");
 
-    // 2) 上空の寒気（雪の降りやすさ）
+    const CL = CLIMATES[climate()], pref = CONFIG.loc?.pref;
+    if (!CL.c850){
+      html += row(0, "雪・寒気・路面凍結", "この地域では、雪や路面凍結の心配はほとんどありません。", `地域の区分：${CL.label}`);
+    } else {
+    // 2) 上空の寒気（地域の基準で判定）
     const t85 = ix.filter(i => H.temperature_850hPa?.[i] != null);
     if (t85.length){
       const im = t85.reduce((m,i) => H.temperature_850hPa[i] < H.temperature_850hPa[m] ? i : m, t85[0]), v = H.temperature_850hPa[im];
-      const lv = v <= -9 ? 2 : v <= -6 ? 1 : 0;
-      html += row(lv, "上空の寒気", 
-        lv === 2 ? `<b>強い寒波</b>です。上空約1500mで<b>${v.toFixed(0)}</b>℃（${at(im)}ごろ）。平地でも雪や大雪になりやすい寒さです。`
-        : lv === 1 ? `上空約1500mで<b>${v.toFixed(0)}</b>℃（${at(im)}ごろ）。<b>平地でも雪</b>になる目安の寒気が流れ込みます。`
-        : `上空約1500mの最も低い気温は<b>${v.toFixed(0)}</b>℃（${at(im)}ごろ）。平地で雪になる目安（−6℃）よりは暖かい予想です。`,
-        `今後3日間・${esc(CONFIG.home.name)}の上空`,
-        `<p>上空約1500m（850hPa）の気温が−6℃以下になると、平地でも雨ではなく雪になりやすいとされます。−9℃以下は強い寒気、−12℃以下は大雪をもたらすことが多い、とても強い寒気の目安です。</p>
-         <p>冬型の気圧配置で北西の風が吹くと、日本海側の雪雲が山を越えて、岐阜県の関ケ原付近から濃尾平野へ流れ込み、名古屋などでも雪になることがあります。</p>`);
+      const lv = v <= CL.c850[1] ? 2 : v <= CL.c850[0] ? 1 : 0;
+      const plain = v <= -6 ? "平地でも雪になりやすい寒さ" : "平地では雨になりやすい寒さ";
+      html += row(lv, "上空の寒気",
+        `上空約1500mで<b>${v.toFixed(0)}</b>℃（${at(im)}ごろ）。` + (lv === 2 ? `この地域としても<b>強い寒波</b>です。` : lv === 1 ? `この地域で雪が強まりやすい寒気です。` : `${plain}です。`),
+        `今後3日間・${esc(CONFIG.home.name)}の上空・${CL.label}の目安：注意 ${CL.c850[0]}℃以下／警戒 ${CL.c850[1]}℃以下`,
+        `<p>上空約1500m（850hPa）の気温が−6℃以下になると、平地でも雨ではなく雪になりやすいとされます。雪の多い地域では、−12℃以下が大雪の目安としてよく使われます。</p>`
+        + (NOBI.includes(pref) && !(pref === 21 && (CONFIG.areaName || "").startsWith("飛騨"))
+          ? `<p>冬型の気圧配置で北西の風が吹くと、日本海側の雪雲が関ケ原付近を越えて濃尾平野へ流れ込み、この地域でも雪になることがあります。</p>`
+          : CL === CLIMATES.normal ? `<p>太平洋側などでは、冬型よりも「南岸低気圧」（本州の南を通る低気圧）で雪になることが多く、上空の寒気がそれほど強くなくても雪になる場合があります。</p>` : ""));
     }
 
-    // 3) 雪
+    // 3) 雪（地域の基準で判定）
     const snowH = ix.filter(i => (H.snowfall?.[i] || 0) > 0 || [71,73,75,77,85,86].includes(H.weather_code?.[i]));
     const snowSum = ix.reduce((s,i) => s + (H.snowfall?.[i] || 0), 0);
+    const s12 = maxRoll(H, ix, "snowfall", 12);
     const depth = Math.max(0, ...ix.map(i => (H.snow_depth?.[i] || 0) * 100));
-    const A = ALERT_RULES;
     if (!snowH.length){
       html += row(0, "雪", "今後3日間、雪の予想はありません。", `${esc(CONFIG.home.name)}付近`);
     } else {
-      const lv = snowSum >= A.snow48[1] ? 2 : snowSum >= A.snow48[0] || depth >= 5 ? 1 : 1;
+      const lv = s12.v >= CL.snow12[1] ? 2 : s12.v >= CL.snow12[0] ? 1 : CL.anySnow;
       html += row(lv, "雪",
-        `${at(snowH[0])}ごろから雪の予想です。3日間の降雪量は約<b>${snowSum.toFixed(snowSum < 1 ? 1 : 0)}</b>cm`
+        `${at(snowH[0])}ごろから雪の予想です。多いときで12時間に約<b>${s12.v.toFixed(s12.v < 1 ? 1 : 0)}</b>cm、3日間で約<b>${snowSum.toFixed(snowSum < 1 ? 1 : 0)}</b>cm`
           + (depth >= 1 ? `、積雪は最大約<b>${depth.toFixed(0)}</b>cm` : "") + "。",
-        `雪が降る時間帯：${snowH.length}時間ほど（${at(snowH[0])}〜${at(snowH[snowH.length-1])}）`,
-        `<p>雪の予想は、気温が1℃違うだけで雨か雪かが変わるため、外れることも多い予報です。前日夜と当日朝の最新情報を確認してください。</p>
-         <p>名古屋など雪に慣れていない地域では、数cmの積雪でも交通が大きく乱れます。冬用タイヤ・チェーンの準備や、時間に余裕を持った移動を。</p>`);
+        `${CL.label}の目安（12時間の降雪量）：注意 ${CL.snow12[0]}cm以上／警戒 ${CL.snow12[1]}cm以上`
+          + (CL.anySnow ? "・この地域では少しの雪でも注意" : ""),
+        `<p>雪の予想は、気温が1℃違うだけで雨か雪かが変わるため、外れることも多い予報です。前日夜と当日朝の最新情報を確認してください。</p>`
+        + (CL === CLIMATES.normal ? `<p>雪に慣れていない地域では、数cmの積雪でも交通が大きく乱れます。冬用タイヤ・チェーンの準備や、時間に余裕を持った移動を。</p>`
+           : `<p>雪の多い地域でも、短い時間に集中して降る雪（ドカ雪）や、吹雪による見通しの悪さには注意が必要です。屋根の雪下ろしは2人以上で。</p>`));
     }
 
-    // 4) 路面凍結
+    // 4) 路面凍結（雪国では0℃以下は日常なので、濡れたあとの凍結を重く見る）
     const ti = ix.filter(i => H.temperature_2m?.[i] != null);
     const cold = ti.filter(i => H.temperature_2m[i] <= 3);
     const wetFreeze = ti.filter(i => H.temperature_2m[i] <= 0 && ix.some(k => k <= i && k > i - 12 && ((H.precipitation?.[k] || 0) >= 0.5 || (H.snowfall?.[k] || 0) > 0)));
     const below0 = ti.filter(i => H.temperature_2m[i] <= 0);
+    const lowest = ti.length ? Math.min(...ti.map(i => H.temperature_2m[i])) : null;
     if (wetFreeze.length){
-      html += row(2, "路面凍結", `<b>${at(wetFreeze[0])}ごろ</b>、雨や雪で濡れた路面が<b>凍る</b>おそれがあります（気温 ${H.temperature_2m[wetFreeze[0]].toFixed(0)}℃）。`,
+      html += row(CL.freezeRoutine ? 1 : 2, "路面凍結", `<b>${at(wetFreeze[0])}ごろ</b>、雨や雪で濡れた路面が<b>凍る</b>おそれがあります（気温 ${H.temperature_2m[wetFreeze[0]].toFixed(0)}℃）。`,
         "直前の12時間に雨や雪があり、その後0℃以下に下がる予想", freezeMore());
     } else if (below0.length){
-      html += row(1, "路面凍結", `<b>${at(below0[0])}ごろ</b>から気温が0℃以下に下がる予想です。橋の上や日陰は凍結に注意。`,
-        `最低 約${Math.min(...below0.map(i => H.temperature_2m[i])).toFixed(0)}℃`, freezeMore());
+      html += row(CL.freezeRoutine ? 0 : 1, "路面凍結",
+        CL.freezeRoutine ? `0℃以下の時間があります（最低 約${lowest.toFixed(0)}℃）。いつもの冬道の運転を。`
+                         : `<b>${at(below0[0])}ごろ</b>から気温が0℃以下に下がる予想です。橋の上や日陰は凍結に注意。`,
+        `最低 約${lowest.toFixed(0)}℃`, freezeMore());
     } else if (cold.length){
-      html += row(1, "路面凍結", `${at(cold[0])}ごろに気温が3℃以下になります。<b>橋の上・トンネルの出入口・日陰</b>は凍ることがあります。`,
+      html += row(CL.freezeRoutine ? 0 : 1, "路面凍結", `${at(cold[0])}ごろに気温が3℃以下になります。<b>橋の上・トンネルの出入口・日陰</b>は凍ることがあります。`,
         "気温3℃以下が目安（路面は気温より冷えやすいため）", freezeMore());
     } else {
       html += row(0, "路面凍結", "今後3日間、凍結の心配は少ない予想です。", "気温3℃以下が目安");
+    }
     }
   } else {
     html += row(0, "雪・寒気・路面凍結", "予測データを取得できませんでした。", "");
   }
 
-  $w.innerHTML = `<section class="winter" aria-label="冬の監視"><h3>冬の監視<small>11〜4月に表示・${esc(CONFIG.home.name)}と日本付近</small></h3>${html}</section>`;
+  $w.innerHTML = `<section class="winter" aria-label="冬の監視"><h3>冬の監視<small>${esc(CONFIG.home.name)}・地域の区分「${CLIMATES[climate()].label}」の基準で判定</small></h3>${html}</section>`;
   WINTER_TOP = Math.max(0, ...rows);
   updateAlertDot();
 }
